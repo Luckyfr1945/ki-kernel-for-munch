@@ -2047,7 +2047,11 @@ out_drop_write:
 
 	set_sbi_flag(sbi, SBI_IS_RESIZEFS);
 
-	freeze_super(sbi->sb);
+	err = freeze_super(sbi->sb);
+	if (err) {
+		clear_sbi_flag(sbi, SBI_IS_RESIZEFS);
+		return err;
+	}
 
 	if (f2fs_readonly(sbi->sb)) {
 		thaw_super(sbi->sb);
