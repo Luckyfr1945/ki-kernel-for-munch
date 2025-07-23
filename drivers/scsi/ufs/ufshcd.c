@@ -3347,7 +3347,11 @@ static void ufshcd_enable_intr(struct ufs_hba *hba, u32 intrs)
 		rw = set & INTERRUPT_MASK_RW_VER_10;
 		set = rw | ((set ^ intrs) & intrs);
 	} else {
+		u32 old_val = set;
+
 		set |= intrs;
+		if (set == old_val)
+			return;
 	}
 
 	ufshcd_writel(hba, set, REG_INTERRUPT_ENABLE);
@@ -3369,7 +3373,11 @@ static void ufshcd_disable_intr(struct ufs_hba *hba, u32 intrs)
 		set = rw | ((set & intrs) & ~INTERRUPT_MASK_RW_VER_10);
 
 	} else {
+		u32 old_val = set;
+
 		set &= ~intrs;
+		if (set == old_val)
+			return;
 	}
 
 	ufshcd_writel(hba, set, REG_INTERRUPT_ENABLE);
