@@ -724,6 +724,18 @@ static const struct midr_range arm64_workaround_858921_cpus[] = {
 
 #endif
 
+#ifdef CONFIG_ARM64_ERRATUM_4118414
+
+static const struct midr_range arm64_workaround_4118414_cpus[] = {
+	MIDR_ALL_VERSIONS(MIDR_CORTEX_A76),
+	MIDR_ALL_VERSIONS(MIDR_CORTEX_A77),
+	MIDR_ALL_VERSIONS(MIDR_CORTEX_A78),
+	MIDR_ALL_VERSIONS(MIDR_CORTEX_X1),
+	{},
+};
+
+#endif
+
 #ifdef CONFIG_ARM64_ERRATUM_1188873
 
 static const struct midr_range arm64_workaround_1188873_cpus[] = {
@@ -918,6 +930,13 @@ const struct arm64_cpu_capabilities arm64_errata[] = {
 		.desc = "Qualcomm Technologies Falkor erratum 1009",
 		.capability = ARM64_WORKAROUND_REPEAT_TLBI,
 		ERRATA_MIDR_REV(MIDR_QCOM_FALKOR_V1, 0, 0),
+	},
+#endif
+#ifdef CONFIG_ARM64_ERRATUM_4118414
+	{
+		.desc = "ARM erratum 4118414 (broken broadcast TLBI completion)",
+		.capability = ARM64_WORKAROUND_REPEAT_TLBI,
+		ERRATA_MIDR_RANGE_LIST(arm64_workaround_4118414_cpus),
 	},
 #endif
 #ifdef CONFIG_ARM64_ERRATUM_858921
