@@ -10090,7 +10090,7 @@ static int ufshcd_set_dev_pwr_mode(struct ufs_hba *hba,
 	 * we are functional while we are here, skip host resume in error
 	 * handling context.
 	 */
-	hba->host->eh_noresume = 1;
+	WRITE_ONCE(hba->host->eh_noresume, 1);
 	if (!hba->dev_info.is_ufs_dev_wlun_ua_cleared) {
 		ret = ufshcd_send_request_sense(hba, sdp);
 		if (ret)
@@ -10120,8 +10120,9 @@ static int ufshcd_set_dev_pwr_mode(struct ufs_hba *hba,
 		hba->curr_dev_pwr_mode = pwr_mode;
 out:
 	scsi_device_put(sdp);
-	hba->host->eh_noresume = 0;
-	return ret;
+	WRITE_ONCE(hba->host->eh_noresume, 0);
+	/* PM callbacks must not return a packed SCSI result. */
+	return ret > 0 ? -EIO : ret;
 }
 
 static int ufshcd_link_state_transition(struct ufs_hba *hba,
