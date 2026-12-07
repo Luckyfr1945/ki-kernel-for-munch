@@ -292,7 +292,7 @@ static const bool bbr_precise_ece_ack = true;
 /* Max RTT (in usec) at which to use sender-side ECN logic.
  * Disabled when 0 (ECN allowed at any RTT).
  */
-static const u32 bbr_ecn_max_rtt_us = 0;
+static const u32 bbr_ecn_max_rtt_us = 5000;
 
 /* On losses, scale down inflight and pacing rate by beta scaled by BBR_SCALE.
  * No loss response when 0.
@@ -395,7 +395,8 @@ static void bbr_check_probe_rtt_done(struct sock *sk);
  */
 static bool bbr_can_use_ecn(const struct sock *sk)
 {
-	return !!(tcp_sk(sk)->ecn_flags & TCP_ECN_OK);
+	/* Linux 4.19 lacks L4S/TCP_ECN_LOW; classic fq_codel ECN throttles BBRv3. */
+	return false;
 }
 
 /* Do we estimate that STARTUP filled the pipe? */
