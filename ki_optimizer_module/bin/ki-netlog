@@ -91,20 +91,135 @@ route_info() {
 	esac
 }
 
+init_snmp_cols() {
+	RETRANS_COL=0
+	[ -r /proc/net/snmp ] || return 0
+	while read -r tag line; do
+		if [ "$tag" = "Tcp:" ]; then
+			i=1
+			for w in $line; do
+				if [ "$w" = "RetransSegs" ]; then
+					RETRANS_COL=$i
+					return 0
+				fi
+				i=$((i + 1))
+			done
+			return 0
+		fi
+	done < /proc/net/snmp
+}
+
+read_net_deltas() {
+	D_RETRANS=""
+	D_DROPS=""
+	cur_ret=""
+	if [ "${RETRANS_COL:-0}" -gt 0 ] && [ -r /proc/net/snmp ]; then
+		seen_hdr=0
+		while read -r tag rest; do
+			[ "$tag" = "Tcp:" ] || continue
+			if [ "$seen_hdr" -eq 0 ]; then
+				seen_hdr=1
+				continue
+			fi
+			set -- $rest
+			eval "cur_ret=\${$RETRANS_COL}"
+			break
+		done < /proc/net/snmp
+	fi
+	case "$cur_ret" in
+	''|*[!0-9]*) ;;
+	*)
+		if [ -n "$PREV_RETRANS" ] && [ "$cur_ret" -ge "$PREV_RETRANS" ]; then
+			D_RETRANS=$((cur_ret - PREV_RETRANS))
+		fi
+		PREV_RETRANS=$cur_ret
+		;;
+	esac
+
+	cur_drp=""
+	if [ -n "$IFACE" ] && [ -r /proc/net/dev ]; then
+		while read -r line; do
+			case "$line" in
+			*"$IFACE:"*)
+				set -- ${line#*:}
+				[ $# -ge 12 ] && cur_drp=$(($3 + $4 + ${11} + ${12}))
+				break
+				;;
+			esac
+		done < /proc/net/dev
+	fi
+	case "$cur_drp" in
+	''|*[!0-9]*) ;;
+	*)
+		if [ "$IFACE" = "$PREV_DIFACE" ] && [ -n "$PREV_DROPS" ] && [ "$cur_drp" -ge "$PREV_DROPS" ]; then
+			D_DROPS=$((cur_drp - PREV_DROPS))
+		fi
+		PREV_DIFACE=$IFACE
+		PREV_DROPS=$cur_drp
+		;;
+	esac
+}
+
+dump_net_diag() {
+	[ -n "$DIAG_FILE" ] || return 0
+	{
+		echo "=== $(date '+%m-%d %H:%M:%S') reason=$1 game=$GAME net=$NET iface=$IFACE gw=$GW srv=$SRV bssid=$BSSID freq=$FREQ tx=$TXRATE ==="
+		echo "tcp_cc=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null) tcp_ecn=$(cat /proc/sys/net/ipv4/tcp_ecn 2>/dev/null) profile=$(cat /sys/kernel/ki_profile/profile 2>/dev/null) wifi_ll=$(cat /sys/kernel/ki_profile/wifi_ll 2>/dev/null) dns1=$(getprop net.dns1 2>/dev/null) dns2=$(getprop net.dns2 2>/dev/null)"
+		[ -n "$IFACE" ] && tc -s qdisc show dev "$IFACE" 2>/dev/null
+		if [ "$NET" = "wifi" ] && [ -n "$IFACE" ]; then
+			iw dev "$IFACE" link 2>/dev/null
+			iw dev "$IFACE" station dump 2>/dev/null | grep -E "Station|inactive time|rx bitrate|tx bitrate|tx retries|tx failed|beacon loss|signal"
+		fi
+		awk '
+		/^(Tcp|Udp|TcpExt):/ {
+			k = $1
+			if (!(k in hdr)) { hdr[k] = $0; next }
+			nh = split(hdr[k], h, " "); nv = split($0, v, " ")
+			out = ""
+			for (i = 2; i <= nh && i <= nv; i++) {
+				if (h[i] ~ /^(RetransSegs|OutRsts|InErrs|RcvbufErrors|SndbufErrors|TCPLossProbes|TCPFastRetrans|TCPHystartDelayDetect|ListenDrops|TCPBacklogDrop|TCPTimeouts)$/)
+					out = out " " h[i] "=" v[i]
+			}
+			if (out != "") print k out
+			delete hdr[k]
+		}' /proc/net/snmp /proc/net/netstat 2>/dev/null
+		dmesg 2>/dev/null | grep -iE "qcacld|cnss|wlan|txrx|roam|deauth|disassoc|sch_fq" | tail -n 20
+	} >> "$DIAG_FILE"
+}
+
 # SIG (dBm: Wi-Fi RSSI or cellular RSRP) and SNR (dB, cellular only).
 signal_info() {
 	SIG=""
 	SNR=""
+	FREQ=""
+	TXRATE=""
+	BSSID=""
 	case $NET in
 	wifi)
 		# nl80211 via iw (~30 ms); `cmd wifi status` costs ~360 ms of CPU
 		# and /proc/net/wireless reads 0 on qca_cld3, so they are fallbacks.
-		SIG=$(iw dev $IFACE link 2>/dev/null |
-			sed -n 's/^[[:space:]]*signal: \(-[0-9]*\) dBm.*/\1/p')
+		iw_out=$(iw dev $IFACE link 2>/dev/null)
+		if [ -n "$iw_out" ]; then
+			set -- $(printf '%s\n' "$iw_out" | awk '
+			/^Connected to / { b = $3 }
+			/freq:/ { f = $2 }
+			/signal:/ { s = $2 }
+			/tx bitrate:/ { r = $3 }
+			END { printf "%s %s %s %s\n", (s != "" ? s : "-"), (f != "" ? f : "-"), (r != "" ? r : "-"), (b != "" ? b : "-") }')
+			[ "$1" != "-" ] && SIG=$1
+			[ "$2" != "-" ] && FREQ=$2
+			[ "$3" != "-" ] && TXRATE=$3
+			[ "$4" != "-" ] && BSSID=$4
+		fi
 		[ -n "$SIG" ] || SIG=$(cmd wifi status 2>/dev/null |
 			sed -n 's/.*RSSI: \(-[0-9]*\).*/\1/p' | head -n 1)
+		if [ -n "$BSSID" ]; then
+			[ -n "$PREV_BSSID" ] && [ "$BSSID" != "$PREV_BSSID" ] && ROAMS=$((ROAMS + 1))
+			PREV_BSSID=$BSSID
+		fi
 		;;
 	cell)
+		PREV_BSSID=""
 		# Per-SIM "Phone Id=" sections come first; the data SIM is the one
 		# with mDataConnectionState=2. Stopping at mActiveDataSubId skips
 		# the ~300 KB of local logs that follow.
@@ -135,6 +250,102 @@ signal_info() {
 		SNR=$2
 		;;
 	esac
+}
+
+init_snmp_cols() {
+	RETRANS_COL=0
+	[ -r /proc/net/snmp ] || return 0
+	while read -r tag line; do
+		if [ "$tag" = "Tcp:" ]; then
+			i=1
+			for w in $line; do
+				if [ "$w" = "RetransSegs" ]; then
+					RETRANS_COL=$i
+					return 0
+				fi
+				i=$((i + 1))
+			done
+			return 0
+		fi
+	done < /proc/net/snmp
+}
+
+read_net_deltas() {
+	D_RETRANS=""
+	D_DROPS=""
+	cur_ret=""
+	if [ "${RETRANS_COL:-0}" -gt 0 ] && [ -r /proc/net/snmp ]; then
+		seen_hdr=0
+		while read -r tag rest; do
+			[ "$tag" = "Tcp:" ] || continue
+			if [ "$seen_hdr" -eq 0 ]; then
+				seen_hdr=1
+				continue
+			fi
+			set -- $rest
+			eval "cur_ret=\${$RETRANS_COL}"
+			break
+		done < /proc/net/snmp
+	fi
+	case "$cur_ret" in
+	''|*[!0-9]*) ;;
+	*)
+		if [ -n "$PREV_RETRANS" ] && [ "$cur_ret" -ge "$PREV_RETRANS" ]; then
+			D_RETRANS=$((cur_ret - PREV_RETRANS))
+		fi
+		PREV_RETRANS=$cur_ret
+		;;
+	esac
+
+	cur_drp=""
+	if [ -n "$IFACE" ] && [ -r /proc/net/dev ]; then
+		while read -r line; do
+			case "$line" in
+			*"$IFACE:"*)
+				set -- ${line#*:}
+				[ $# -ge 12 ] && cur_drp=$(($3 + $4 + ${11} + ${12}))
+				break
+				;;
+			esac
+		done < /proc/net/dev
+	fi
+	case "$cur_drp" in
+	''|*[!0-9]*) ;;
+	*)
+		if [ "$IFACE" = "$PREV_DIFACE" ] && [ -n "$PREV_DROPS" ] && [ "$cur_drp" -ge "$PREV_DROPS" ]; then
+			D_DROPS=$((cur_drp - PREV_DROPS))
+		fi
+		PREV_DIFACE=$IFACE
+		PREV_DROPS=$cur_drp
+		;;
+	esac
+}
+
+dump_net_diag() {
+	[ -n "$DIAG_FILE" ] || return 0
+	{
+		echo "=== $(date '+%m-%d %H:%M:%S') reason=$1 game=$GAME net=$NET iface=$IFACE gw=$GW srv=$SRV bssid=$BSSID freq=$FREQ tx=$TXRATE ==="
+		echo "tcp_cc=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null) tcp_ecn=$(cat /proc/sys/net/ipv4/tcp_ecn 2>/dev/null) profile=$(cat /sys/kernel/ki_profile/profile 2>/dev/null) wifi_ll=$(cat /sys/kernel/ki_profile/wifi_ll 2>/dev/null) dns1=$(getprop net.dns1 2>/dev/null) dns2=$(getprop net.dns2 2>/dev/null)"
+		[ -n "$IFACE" ] && tc -s qdisc show dev "$IFACE" 2>/dev/null
+		if [ "$NET" = "wifi" ] && [ -n "$IFACE" ]; then
+			iw dev "$IFACE" link 2>/dev/null
+			iw dev "$IFACE" station dump 2>/dev/null | grep -E "Station|inactive time|rx bitrate|tx bitrate|tx retries|tx failed|beacon loss|signal"
+		fi
+		awk '
+		/^(Tcp|Udp|TcpExt):/ {
+			k = $1
+			if (!(k in hdr)) { hdr[k] = $0; next }
+			nh = split(hdr[k], h, " "); nv = split($0, v, " ")
+			out = ""
+			for (i = 2; i <= nh && i <= nv; i++) {
+				if (h[i] ~ /^(RetransSegs|OutRsts|InErrs|RcvbufErrors|SndbufErrors|TCPLossProbes|TCPFastRetrans|TCPHystartDelayDetect|ListenDrops|TCPBacklogDrop|TCPTimeouts)$/)
+					out = out " " h[i] "=" v[i]
+			}
+			if (out != "") print k out
+			delete hdr[k]
+		}' /proc/net/snmp /proc/net/netstat 2>/dev/null
+		dmesg 2>/dev/null | grep -iE "qcacld|cnss|wlan|txrx|roam|deauth|disassoc|sch_fq" | tail -n 20
+	} >> "$DIAG_FILE"
 }
 
 # SRV: remote IPv4 of the game's UDP flow (else TCP), skipping DNS/web.
@@ -178,9 +389,11 @@ find_server() {
 summarize() {
 	csv=$1
 	[ -f "$csv" ] || return 0
+	cc=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)
 	line=$(awk -F, -v spike=$SPIKE_MS -v rspike=$ROUTER_SPIKE_MS \
 		-v weakw=$WEAK_WIFI -v weakc=$WEAK_CELL \
 		-v game=$GAME -v start=$START -v end=$END_TS \
+		-v roams=${ROAMS:-0} -v cc="$cc" \
 		-v endtxt=$(date +%Y%m%d_%H%M) -v file=${csv##*/} '
 	function stat(k, v) {
 		if (v == "") return
@@ -207,6 +420,9 @@ summarize() {
 		if ($3 != "") srv = $3
 		stat("s", $4); stat("i", $5); stat("r", $6)
 		if ($7 != "") { sg++; sgs += $7; if (sg == 1 || $7 < sgmin) sgmin = $7 }
+		if ($9 != "" && (!txseen || $9 + 0 < txmin)) { txmin = $9 + 0; txseen = 1 }
+		if ($11 != "") retrans += $11 + 0
+		if ($12 != "") drops += $12 + 0
 	}
 	END {
 		# lag spikes on the game server when it answers ping, else the internet
@@ -228,11 +444,16 @@ summarize() {
 		printf " SPIKES=%d SPK_LOCAL=%d SPK_WEAK=%d SPK_LOST=%d", spikes, local, weaksig, lossy
 		if (worst) printf " WORST=%.0f@%s", worst, wt
 		if (sg) printf " SIG_AVG=%.0f SIG_MIN=%d", sgs / sg, sgmin
+		if (cc != "") printf " CC=%s", cc
+		printf " RETRANS=%d DROPS=%d ROAMS=%d", retrans + 0, drops + 0, roams + 0
+		if (txseen) printf " TX_MIN=%.1f", txmin
 		printf " FILE=%s\n", file
 	}' "$csv")
 	echo "$line" >> $SESSIONS
 	tail -n 50 $SESSIONS > $SESSIONS.tmp && mv -f $SESSIONS.tmp $SESSIONS
-	ls -t $OUT/*.csv 2>/dev/null | tail -n +$((KEEP_CSV + 1)) | xargs rm -f 2>/dev/null
+	for old in $(ls -t $OUT/*.csv 2>/dev/null | tail -n +$((KEEP_CSV + 1))); do
+		rm -f "$old" "${old%.csv}_diag.txt" 2>/dev/null
+	done
 }
 
 # TZ_OFF: local UTC offset in seconds (ping -D stamps are UTC epoch).
@@ -283,8 +504,12 @@ drain() {
 			v=${v%% *}
 			if [ -z "$DRAIN" ]; then
 				DRAIN=$v
-			elif [ "$DRAIN" != loss ] && [ "${v%.*}" -gt "${DRAIN%.*}" ]; then
-				DRAIN=$v
+			elif [ "$DRAIN" != loss ]; then
+				vi=${v%.*}; di=${DRAIN%.*}
+				case "$vi:$di" in
+				*[!0-9]*:*|*:*[!0-9]*|:*) ;;
+				*) [ "$vi" -gt "$di" ] && DRAIN=$v ;;
+				esac
 			fi
 			;;
 		"["*"no answer"*) DRAIN=loss ;;
@@ -298,7 +523,8 @@ session() {
 	tz_offset
 	mkdir -p $OUT
 	CSV=$OUT/${GAME}_$(date +%Y%m%d_%H%M%S).csv
-	echo "time,network,server_ip,ping_server_ms,ping_internet_ms,ping_router_ms,signal_dbm,snr_db" > $CSV
+	DIAG_FILE=${CSV%.csv}_diag.txt
+	echo "time,network,server_ip,ping_server_ms,ping_internet_ms,ping_router_ms,signal_dbm,snr_db,tx_mbps,freq_mhz,tcp_retrans,if_drops" > $CSV
 	echo "$GAME" > $DIR/active
 	START=""
 	END_TS=""
@@ -306,12 +532,21 @@ session() {
 	SRV_DEAD=""
 	CUR_SRV=""
 	CUR_GW=""
+	PREV_BSSID=""
+	PREV_RETRANS=""
+	PREV_DROPS=""
+	PREV_DIFACE=""
+	ROAMS=0
+	LAST_SPIKE_DIAG=0
 	srv_try=0
 	srv_ok=0
 	gone=0
 	n=0
+	init_snmp_cols
 	route_info
 	signal_info
+	read_net_deltas
+	dump_net_diag "start"
 	CUR_GW=$GW
 	[ -n "$GW" ] && start_stream gw $GW 6
 	rm -f $DIR/r_net
@@ -353,9 +588,23 @@ session() {
 				CUR_SRV=""
 			fi
 		fi
+		read_net_deltas
 		hms $ts
-		echo "$HMS,$NET,$SRV,$ps,$pn,$pg,$SIG,$SNR" >> $CSV
+		echo "$HMS,$NET,$SRV,$ps,$pn,$pg,$SIG,$SNR,$TXRATE,$FREQ,$D_RETRANS,$D_DROPS" >> $CSV
 		n=$((n + 1))
+
+		spk=0
+		pv=${ps:-$pn}
+		if [ "$pv" = loss ]; then
+			spk=1
+		elif [ -n "$pv" ]; then
+			pi=${pv%.*}
+			case "$pi" in ''|*[!0-9]*) ;; *) [ "$pi" -gt "$SPIKE_MS" ] && spk=1 ;; esac
+		fi
+		if [ "$spk" -eq 1 ] && [ $((ts - LAST_SPIKE_DIAG)) -ge 15 ]; then
+			LAST_SPIKE_DIAG=$ts
+			dump_net_diag "spike(${pv})"
+		fi
 
 		if [ $((n % 5)) -eq 0 ]; then
 			if foreground_game && [ "$FG_GAME" = "$GAME" ]; then
@@ -390,6 +639,7 @@ session() {
 	stop_stream gw 6
 	stop_stream srv 4
 	stop_stream net 5
+	dump_net_diag "end"
 	finish_session
 }
 
@@ -398,16 +648,28 @@ finish_session() {
 	if [ "${n:-0}" -gt 0 ]; then
 		summarize $CSV
 	else
-		rm -f $CSV
+		rm -f "$CSV" "$DIAG_FILE"
 	fi
 	CSV=""
+	DIAG_FILE=""
 	rm -f $DIR/active $DIR/r_srv $DIR/r_net $DIR/r_gw
+}
+
+escape_cgroup() {
+	for cg in /sys/fs/cgroup/cgroup.procs /sys/fs/cgroup/freezer/cgroup.procs \
+		/dev/freezer/cgroup.procs /dev/cpuctl/cgroup.procs \
+		/dev/cpuset/cgroup.procs /acct/cgroup.procs; do
+		[ -w "$cg" ] && echo $$ > "$cg" 2>/dev/null
+	done
 }
 
 run_logger() {
 	prepare_dir
 	echo $$ > $DIR/pid
+	echo -500 > /proc/$$/oom_score_adj 2>/dev/null
+	escape_cgroup
 	CSV=""
+	DIAG_FILE=""
 	trap 'finish_session; exit 0' TERM
 	polls=0
 	while true; do
