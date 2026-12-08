@@ -128,7 +128,7 @@ jobs:
       - name: Setup External Modules (BakaSU, NoMount, Baseband-guard)
         env:
           BAKASU_REV: 8b98ae9133db451b18069e162fd888742f7d2dd3  # + .github/ci-patches/bakasu.patch
-          NOMOUNT_REV: dcd77d03e9912f397a586d7da81694d1628f170e  # upstream master
+          NOMOUNT_REV: 6849f00a342b80338fb4398765f75f014dbcd557  # upstream master
           BBG_REV: a54e0dc6cf0aff4dd87fec49644a02d2eb612905
         run: |
           set -euo pipefail
