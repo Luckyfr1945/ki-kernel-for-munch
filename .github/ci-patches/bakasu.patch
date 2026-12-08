@@ -1,5 +1,5 @@
 diff --git a/kernel/Kbuild b/kernel/Kbuild
-index b637cd8e..ccb03c12 100644
+index b637cd8e..65630c0f 100644
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
 @@ -9,6 +9,10 @@ kernelsu-objs += feature/adb_root.o
@@ -18,7 +18,7 @@ index b637cd8e..ccb03c12 100644
  
  ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
 -$(info -- Supported Managers: KernelSU Official, KOWSU, BakaSU )
-+$(info -- Supported Managers: KernelSU Official, MKSU, KernelSU-Next, SukiSU, RKSU, KOWSU, BakaSU, FinaSU, YukiSU, xxKSU, OriginSU )
++$(info -- Supported Managers: KernelSU Official, MKSU, KernelSU-Next, SukiSU, RKSU, KOWSU, BakaSU, FinaSU, YukiSU, xxKSU, OriginSU, NoroiSU )
  endif
  
  KERNEL_VERSION := $(VERSION).$(PATCHLEVEL)
@@ -1870,10 +1870,10 @@ index ac261ccf..802b6763 100644
      ksu_unregister_feature_handler(KSU_FEATURE_SU_COMPAT);
  }
 diff --git a/kernel/manager/apk_sign.c b/kernel/manager/apk_sign.c
-index 94e45a1b..dccf768f 100644
+index 94e45a1b..827a72d1 100644
 --- a/kernel/manager/apk_sign.c
 +++ b/kernel/manager/apk_sign.c
-@@ -34,8 +34,17 @@ struct sdesc {
+@@ -34,8 +34,18 @@ struct sdesc {
  static apk_sign_key_t apk_sign_keys[] = {
      { EXPECTED_SIZE_BAKASU, EXPECTED_HASH_BAKASU }, /* Baka-SU/BakaSU */
  #ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
@@ -1889,10 +1889,11 @@ index 94e45a1b..dccf768f 100644
 +    { EXPECTED_SIZE_XXKSU, EXPECTED_HASH_XXKSU }, // xxKSU
 +    { EXPECTED_SIZE_MKSU_ALT, EXPECTED_HASH_MKSU_ALT }, // MKSU (v2 / 384-byte cert)
 +    { EXPECTED_SIZE_ORIGINSU, EXPECTED_HASH_ORIGINSU }, // OriginSU (samakshkambxj)
++    { EXPECTED_SIZE_NOROISU, EXPECTED_HASH_NOROISU }, // NoroiSU (re-noroi/KernelSU)
  #ifdef EXPECTED_SIZE
      { EXPECTED_SIZE, EXPECTED_HASH }, // Custom
  #endif
-@@ -134,19 +143,24 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
+@@ -134,19 +144,24 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
      if (certificate_size > INT_MAX || certificate_size > (u64)(certificates_end - *pos))
          return false;
  
@@ -1920,7 +1921,7 @@ index 94e45a1b..dccf768f 100644
          return false;
      }
  
-@@ -179,6 +193,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
+@@ -179,6 +194,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
              signature_valid = true;
          }
      }
@@ -1929,10 +1930,10 @@ index 94e45a1b..dccf768f 100644
  }
  
 diff --git a/kernel/manager/manager_sign.h b/kernel/manager/manager_sign.h
-index a940135d..fcc37c42 100644
+index a940135d..4326d84f 100644
 --- a/kernel/manager/manager_sign.h
 +++ b/kernel/manager/manager_sign.h
-@@ -13,6 +13,42 @@
+@@ -13,6 +13,46 @@
  #define EXPECTED_SIZE_KOWX712 0x375
  #define EXPECTED_HASH_KOWX712 "484fcba6e6c43b1fb09700633bf2fb4758f13cb0b2f4457b80d075084b26c588"
  
@@ -1971,6 +1972,10 @@ index a940135d..fcc37c42 100644
 +// OriginSU (samakshkambxj)
 +#define EXPECTED_SIZE_ORIGINSU 0x051c
 +#define EXPECTED_HASH_ORIGINSU "d91ed440459ff575f9bbdb0b294f8d679b1591a37538aafcf1d0073da5dbe968"
++
++// NoroiSU (re-noroi/KernelSU)
++#define EXPECTED_SIZE_NOROISU 0x037c
++#define EXPECTED_HASH_NOROISU "cb4c3be2293943b82bd85c77a93c2317d34b99b8dc1b323b75ff8cebb4b2c2ba"
 +
  typedef struct {
      unsigned size;
