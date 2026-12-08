@@ -84,7 +84,7 @@ export CXX="ccache g++"
 echo "CCACHE_DIR: [$CCACHE_DIR]"
 
 export KBUILD_BUILD_USER="build-user"
-export KBUILD_BUILD_HOST="build-host 4.19.404R"
+export KBUILD_BUILD_HOST="build-host"
 
 MAKE_ARGS="ARCH=arm64 SUBARCH=arm64 O=out CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf STRIP=llvm-strip HOSTCC=$PWD/tools/hostcc HOSTLD=/usr/bin/ld.bfd CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- CLANG_TRIPLE=aarch64-linux-gnu-"
 if [ "$USE_LLVM_IAS" -eq 1 ]; then
