@@ -422,10 +422,6 @@ static struct file_system_type sock_fs_type = {
 struct file *sock_alloc_file(struct socket *sock, int flags, const char *dname)
 {
 	struct file *file;
-#ifdef CONFIG_OPLUS_NWPOWER
-	struct pid *pid;
-	struct task_struct *task;
-#endif
 
 	if (!dname)
 		dname = sock->sk ? sock->sk->sk_prot_creator->name : "";
@@ -441,22 +437,10 @@ struct file *sock_alloc_file(struct socket *sock, int flags, const char *dname)
 	sock->file = file;
 	file->private_data = sock;
 #ifdef CONFIG_OPLUS_NWPOWER
-	if (early_rom_type == 3) {
-		pid = find_get_pid(current->tgid);
-		if (pid) {
-			task = get_pid_task(pid, PIDTYPE_PID);
-			if (task && sock->sk) {
-				strncpy(sock->sk->sk_cmdline, task->comm, TASK_COMM_LEN);
-				sock->sk->sk_cmdline[TASK_COMM_LEN - 1] = 0;
-			}
-			if (task)
-				put_task_struct(task);
-		}
-		put_pid(pid);
-
-		if (sock->sk) {
-			sock->sk->sk_oplus_pid = current->tgid;
-		}
+	if (early_rom_type == 3 && sock->sk) {
+		strscpy(sock->sk->sk_cmdline, current->group_leader->comm,
+			TASK_COMM_LEN);
+		sock->sk->sk_oplus_pid = current->tgid;
 	}
 #endif
 	return file;

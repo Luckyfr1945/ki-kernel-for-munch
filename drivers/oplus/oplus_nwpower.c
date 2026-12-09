@@ -220,10 +220,10 @@ extern bool oplus_check_socket_in_blacklist(int is_input, struct socket *sock) {
 		if (uid == 0) {
 			return false;
 		}
-		now_ts = current_kernel_time();
 		spin_lock_bh(&nwpower_blacklist_lock);
 		for (i = 0; i < blacklist_len; i++) {
 			if (blacklist_uid[i] == uid) {
+				now_ts = current_kernel_time();
 				if (is_input != 1) {
 					if (record_blacklist_reject_index >= OPLUS_MAX_RECORD_BLACK_REJECT_LEN) {
 						blacklist_reject_uid[0] = record_blacklist_reject_index;
@@ -254,8 +254,8 @@ extern bool oplus_check_socket_in_blacklist(int is_input, struct socket *sock) {
 			kfree(flush_buf);
 		}
 		if (matched) {
-			printk("[oplus_netcontroller] blacklist reject, stamp=%ld, is_input=%d, uid=%u",
-			       now_ts.tv_sec * 1000 + now_ts.tv_nsec / 1000000, is_input, uid);
+			pr_info_ratelimited("[oplus_netcontroller] blacklist reject, stamp=%ld, is_input=%d, uid=%u\n",
+					    now_ts.tv_sec * 1000 + now_ts.tv_nsec / 1000000, is_input, uid);
 			return true;
 		}
 		return false;

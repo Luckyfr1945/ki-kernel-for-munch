@@ -55,23 +55,31 @@ static void set_proc_owner(struct proc_dir_entry *entry) {
     if (entry) proc_set_user(entry, make_kuid(&init_user_ns, 0), make_kgid(&init_user_ns, 1000));
 }
 
-static int read_sysfs_int(const char *path, int *out_value) {
-	struct file *fp;
-	char buf[32];
-	int ret;
-	loff_t pos = 0;
+static int get_batt_input_suspend(void) {
+	struct power_supply *psy = power_supply_get_by_name("battery");
+	union power_supply_propval val = { 0 };
+	int ret = 0;
 
-	fp = filp_open(path, O_RDONLY, 0);
-	if (IS_ERR(fp)) return PTR_ERR(fp);
+	if (psy) {
+		if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_INPUT_SUSPEND, &val))
+			ret = !!val.intval;
+		power_supply_put(psy);
+	}
+	return ret;
+}
 
-	ret = kernel_read(fp, buf, sizeof(buf) - 1, &pos);
-	filp_close(fp, NULL);
+static int set_batt_input_suspend(int suspend) {
+	struct power_supply *psy = power_supply_get_by_name("battery");
+	union power_supply_propval val = { .intval = !!suspend };
+	int rc;
 
-	if (ret <= 0) return -EIO;
-
-	buf[ret] = '\0';
-	if (kstrtoint(buf, 10, out_value)) return -EINVAL;
-	return 0;
+	if (!psy)
+		return -ENODEV;
+	rc = power_supply_set_property(psy, POWER_SUPPLY_PROP_INPUT_SUSPEND, &val);
+	power_supply_put(psy);
+	if (!rc)
+		input_suspended = !!suspend;
+	return rc;
 }
 
 static int get_usb_type(void) {
@@ -638,54 +646,26 @@ static ssize_t charging_protect_level_store(struct device *dev, struct device_at
 static DEVICE_ATTR(charging_protect_level, 0664, charging_protect_level_show, charging_protect_level_store);
 
 static ssize_t mmi_charging_enable_show(struct device *dev, struct device_attribute *attr, char *buf) {
-	int val = 0;
-	if (read_sysfs_int("/sys/class/power_supply/battery/input_suspend", &val) < 0) val = 0;
-	return scnprintf(buf, PAGE_SIZE, "%d\n", !val);
+	return scnprintf(buf, PAGE_SIZE, "%d\n", !get_batt_input_suspend());
 }
 static ssize_t mmi_charging_enable_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t count) {
-	struct file *fp;
-	loff_t pos = 0;
-	int val;
-	char val_str[8];
-	int len;
+	int val, rc;
 
 	if (kstrtoint(buf, 10, &val)) return -EINVAL;
-
-	fp = filp_open("/sys/class/power_supply/battery/input_suspend", O_WRONLY, 0);
-	if (IS_ERR(fp)) return PTR_ERR(fp);
-
-	len = snprintf(val_str, sizeof(val_str), "%d", !val);
-	kernel_write(fp, val_str, len, &pos);
-	filp_close(fp, NULL);
-
-	input_suspended = !val;
-	return count;
+	rc = set_batt_input_suspend(!val);
+	return rc < 0 ? rc : count;
 }
 static DEVICE_ATTR(mmi_charging_enable, 0664, mmi_charging_enable_show, mmi_charging_enable_store);
 
 static ssize_t input_suspend_show(struct device *dev, struct device_attribute *attr, char *buf) {
-	int val = 0;
-	if (read_sysfs_int("/sys/class/power_supply/battery/input_suspend", &val) < 0) val = 0;
-	return scnprintf(buf, PAGE_SIZE, "%d\n", val);
+	return scnprintf(buf, PAGE_SIZE, "%d\n", get_batt_input_suspend());
 }
 static ssize_t input_suspend_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t count) {
-	struct file *fp;
-	loff_t pos = 0;
-	int val;
-	char val_str[8];
-	int len;
+	int val, rc;
 
 	if (kstrtoint(buf, 10, &val)) return -EINVAL;
-
-	fp = filp_open("/sys/class/power_supply/battery/input_suspend", O_WRONLY, 0);
-	if (IS_ERR(fp)) return PTR_ERR(fp);
-
-	len = snprintf(val_str, sizeof(val_str), "%d", !!val);
-	kernel_write(fp, val_str, len, &pos);
-	filp_close(fp, NULL);
-
-	input_suspended = !!val;
-	return count;
+	rc = set_batt_input_suspend(!!val);
+	return rc < 0 ? rc : count;
 }
 static DEVICE_ATTR(input_suspend, 0664, input_suspend_show, input_suspend_store);
 
@@ -1120,8 +1100,9 @@ static void try_add_usb_attr_work(struct work_struct *work) {
 
 static int psy_notifier_call(struct notifier_block *nb, unsigned long event, void *data) {
 	struct power_supply *psy = data;
-	if (psy && psy->desc && !strcmp(psy->desc->name, "usb") &&
-	    !atomic_read(&usb_attr_added))
+	if (likely(atomic_read(&usb_attr_added)))
+		return NOTIFY_OK;
+	if (psy && psy->desc && !strcmp(psy->desc->name, "usb"))
 		schedule_work(&usb_attr_work);
 	return NOTIFY_OK;
 }
