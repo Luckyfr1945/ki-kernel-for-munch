@@ -69,7 +69,6 @@ static const char * const profile_names[] = {
 	[KI_PROFILE_PERFORMANCE] = "performance",
 };
 
-extern int vm_swappiness;
 extern int watermark_scale_factor;
 extern int sysctl_compact_unevictable_allowed;
 extern int sysctl_vfs_cache_pressure;
@@ -293,7 +292,6 @@ struct ki_profile_tune {
 	unsigned int up_migrate, down_migrate;
 	unsigned int grp_up_migrate, grp_down_migrate;
 	unsigned int window_stats_policy; /* 1 = MAX, 2 = MAX_RECENT_AVG */
-	int swappiness;
 	int wmark_scale;
 	int vfs_cache_pressure;
 };
@@ -329,7 +327,7 @@ static const struct ki_profile_tune ki_tunes[KI_PROFILE_MAX] = {
 		.up_migrate = 98, .down_migrate = 90,
 		.grp_up_migrate = 98, .grp_down_migrate = 90,
 		.window_stats_policy = 2,
-		.swappiness = 40, .wmark_scale = 10, .vfs_cache_pressure = 60,
+		.wmark_scale = 10, .vfs_cache_pressure = 60,
 	},
 	/*
 	 * Balanced (Daily Driver - v1.3 Adem Anyem & Smooth 120Hz Efficiency):
@@ -802,24 +800,12 @@ static struct delayed_work ki_psy_work;
 
 static void ki_psy_work_fn(struct work_struct *work)
 {
-	static int last_supplied = -1;
-	int supplied = power_supply_is_system_supplied() > 0;
-	int ret;
-
-	if (supplied == last_supplied)
+	if (READ_ONCE(ki_screen_on) || !READ_ONCE(ki_screen_off_battery))
 		return;
-
-	if (READ_ONCE(ki_screen_on)) {
-		last_supplied = supplied;
-		return;
-	}
 
 	mutex_lock(&ki_profile_mutex);
-	ret = ki_apply_effective(false);
+	ki_apply_effective(false);
 	mutex_unlock(&ki_profile_mutex);
-
-	if (ret != -EBUSY)
-		last_supplied = supplied;
 }
 
 static int ki_psy_notifier_cb(struct notifier_block *nb,
@@ -827,12 +813,15 @@ static int ki_psy_notifier_cb(struct notifier_block *nb,
 {
 	struct power_supply *psy = data;
 
+	if (READ_ONCE(ki_screen_on) || !READ_ONCE(ki_screen_off_battery))
+		return NOTIFY_OK;
+
 	if (event != PSY_EVENT_PROP_CHANGED || !psy || !psy->desc || !psy->desc->name)
 		return NOTIFY_OK;
 
 	/*
-	 * Only handle USB charger plug/unplug, ignore periodic battery gauge ADC events.
-	 * Defer evaluation to ki_psy_work to keep the notifier callback fast and lightweight.
+	 * Only handle USB charger plug/unplug while screen is off and screen_off_battery
+	 * is enabled, ignoring periodic battery gauge ADC events.
 	 */
 	if (strcmp(psy->desc->name, "usb") == 0)
 		queue_delayed_work(system_power_efficient_wq, &ki_psy_work, 0);
@@ -940,31 +929,43 @@ static ssize_t thermal_throttle_show(struct kobject *kobj, struct kobj_attribute
 static ssize_t thermal_throttle_store(struct kobject *kobj, struct kobj_attribute *attr,
 				      const char *buf, size_t count)
 {
-	bool val;
-	int ret;
+	int val;
+	bool want;
+	bool bval;
 	unsigned long flags;
 	bool screen_on;
+	char kbuf[16];
+	char *trimmed;
 
-	ret = kstrtobool(buf, &val);
-	if (ret)
-		return ret;
+	if (count == 0 || count >= sizeof(kbuf))
+		return -EINVAL;
+	memcpy(kbuf, buf, count);
+	kbuf[count] = '\0';
+	trimmed = strim(kbuf);
+
+	if (!strcasecmp(trimmed, "auto") || !strcmp(trimmed, "-1")) {
+		val = -1;
+	} else if (!kstrtobool(trimmed, &bval)) {
+		val = bval ? 1 : 0;
+	} else {
+		return -EINVAL;
+	}
 
 	mutex_lock(&ki_profile_mutex);
-	WRITE_ONCE(ki_user_thermal_throttle, val ? 1 : 0);
+	WRITE_ONCE(ki_user_thermal_throttle, val);
 	screen_on = READ_ONCE(ki_screen_on);
+	if (val >= 0)
+		want = (val != 0) || !screen_on;
+	else
+		want = ki_tunes[ki_effective_mode()].thermal_throttle || !screen_on;
 
 	spin_lock_irqsave(&ki_guard_lock, flags);
-	if (!screen_on) {
-		/* Keep thermal throttle armed while screen is off for pocket safety */
-		WRITE_ONCE(ki_thermal_throttle_enabled, true);
-	} else {
-		WRITE_ONCE(ki_thermal_throttle_enabled, val);
-	}
+	WRITE_ONCE(ki_thermal_throttle_enabled, want);
 	ki_guard_tripped = false;
 	ki_guard_parked = false;
 	spin_unlock_irqrestore(&ki_guard_lock, flags);
 
-	if (screen_on && !val)
+	if (!want)
 		mod_delayed_work(system_highpri_wq, &ki_guard_work, 0);
 	else
 		cancel_delayed_work(&ki_guard_work);
@@ -972,7 +973,7 @@ static ssize_t thermal_throttle_store(struct kobject *kobj, struct kobj_attribut
 	mutex_unlock(&ki_profile_mutex);
 
 	pr_info("ki_profile: thermal_throttle user set to %d (active=%d)\n",
-		val ? 1 : 0, READ_ONCE(ki_thermal_throttle_enabled));
+		val, READ_ONCE(ki_thermal_throttle_enabled));
 	return count;
 }
 
@@ -1026,8 +1027,14 @@ static ssize_t ki_max_freq_store(int i, const char *buf, size_t count)
 	WRITE_ONCE(ki_user_max_freq[i], val);
 	ret = ki_cpufreq_set_limits(ki_cluster_cpu[i], 0,
 				    ki_target_max(i, ki_effective_mode()));
+	if (ret == -EBUSY) {
+		ki_apply_incomplete = true;
+		WRITE_ONCE(ki_screen_retry, 0);
+		queue_delayed_work(system_highpri_wq, &ki_screen_work,
+				   msecs_to_jiffies(100));
+	}
 	mutex_unlock(&ki_profile_mutex);
-	/* value is stored either way; -EBUSY tells the writer it is not live yet */
+	/* value is stored either way; -EBUSY tells the writer retry is queued */
 	return ret == -EBUSY ? ret : (ssize_t)count;
 }
 
