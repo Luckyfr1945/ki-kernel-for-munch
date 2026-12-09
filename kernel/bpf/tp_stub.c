@@ -23,10 +23,8 @@ EXPORT_TRACEPOINT_SYMBOL(mm_vmscan_direct_reclaim_end);
 EXPORT_TRACEPOINT_SYMBOL(mm_vmscan_kswapd_sleep);
 EXPORT_TRACEPOINT_SYMBOL(mm_vmscan_kswapd_wake);
 EXPORT_TRACEPOINT_SYMBOL(mark_victim);
-EXPORT_TRACEPOINT_SYMBOL(cpu_frequency);
 EXPORT_TRACEPOINT_SYMBOL(cpu_frequency_limits);
 EXPORT_TRACEPOINT_SYMBOL(sched_cpu_util);
-EXPORT_TRACEPOINT_SYMBOL(gpu_mem_total);
 
 /* Weak symbols for optional tracepoints */
 const struct bpf_func_proto * __weak bpf_tracing_func_proto(
