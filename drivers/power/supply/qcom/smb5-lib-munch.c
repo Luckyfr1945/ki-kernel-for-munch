@@ -3594,7 +3594,8 @@ static int smblib_get_screen_on_clamped_level(struct smb_charger *chg, int raw_l
 	int max_level = top_level;
 
 	raw_level = clamp(raw_level, 0, top_level);
-	smblib_get_prop_from_bms(chg, POWER_SUPPLY_PROP_TEMP, &batt_temp);
+	if (smblib_get_prop_from_bms(chg, POWER_SUPPLY_PROP_TEMP, &batt_temp) < 0)
+		return raw_level;
 
 	/*
 	 * Force Fast Charge & Screen-On Fast Charge:
@@ -3663,6 +3664,11 @@ int smblib_screen_notifier_cb(struct notifier_block *nb,
 	}
 
 	if (chg->screen_on_fast_charge || chg->force_fast_charge) {
+		union power_supply_propval usb_present = {0, };
+
+		if (smblib_get_prop_usb_present(chg, &usb_present) < 0 || !usb_present.intval)
+			return NOTIFY_OK;
+
 		if (chg->screen_is_on || chg->force_fast_charge)
 			chg->system_temp_level = smblib_get_screen_on_clamped_level(chg, chg->raw_system_temp_level);
 		else
@@ -3688,7 +3694,7 @@ int smblib_set_screen_on_fast_charge(struct smb_charger *chg, int val)
 	chg->screen_on_fast_charge = val;
 	pr_info("smb5: screen_on_fast_charge set to %d\n", val);
 
-	if (chg->screen_is_on && chg->screen_on_fast_charge)
+	if (chg->force_fast_charge > 0 || (chg->screen_is_on && chg->screen_on_fast_charge))
 		chg->system_temp_level = smblib_get_screen_on_clamped_level(chg, chg->raw_system_temp_level);
 	else
 		chg->system_temp_level = chg->raw_system_temp_level;
@@ -3763,6 +3769,11 @@ int smblib_set_force_fast_charge(struct smb_charger *chg, int val)
 					(chg->real_charger_type == POWER_SUPPLY_TYPE_USB_CDP) ?
 					CDP_CURRENT_UA : SDP_CURRENT_UA);
 			}
+		} else if (chg->real_charger_type == POWER_SUPPLY_TYPE_USB_FLOAT) {
+			if (chg->force_fast_charge > 0)
+				vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true, chg->force_fast_charge_ua);
+			else
+				vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true, FLOAT_CHARGER_UA);
 		} else if (chg->real_charger_type == POWER_SUPPLY_TYPE_USB_DCP) {
 			if (chg->force_fast_charge > 0) {
 				vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true, chg->force_fast_charge_ua);
