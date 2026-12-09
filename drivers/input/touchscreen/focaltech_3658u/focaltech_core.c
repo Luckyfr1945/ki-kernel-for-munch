@@ -1719,6 +1719,11 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
 	ts_data->pm_suspend = false;
 #endif
 
+	ts_data->charger_mode = false;
+	mutex_init(&ts_data->power_supply_lock);
+	INIT_WORK(&ts_data->power_supply_work, fts_power_supply_work);
+	ts_data->suspended = true;
+
 #if defined(CONFIG_DRM)
 	ts_data->fb_notif.notifier_call = drm_notifier_callback;
 	ret = mi_drm_register_client(&ts_data->fb_notif);
@@ -1732,13 +1737,9 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
 	register_early_suspend(&ts_data->early_suspend);
 #endif
 
-	ts_data->charger_mode = false;
-	mutex_init(&ts_data->power_supply_lock);
-	INIT_WORK(&ts_data->power_supply_work, fts_power_supply_work);
 	ts_data->power_supply_notifier.notifier_call = fts_power_supply_event;
 	power_supply_reg_notifier(&ts_data->power_supply_notifier);
 
-	ts_data->suspended = true;
 	if (ts_data->ts_workqueue) {
 		queue_delayed_work(ts_data->ts_workqueue, &ts_data->init_work, msecs_to_jiffies(1500));
 	}
@@ -1843,12 +1844,12 @@ static int fts_ts_suspend(struct device *dev)
 	struct fts_ts_data *ts_data = fts_data;
 
 	FTS_FUNC_ENTER();
+	cancel_delayed_work_sync(&ts_data->init_work);
+
 	if (ts_data->suspended) {
 		FTS_INFO("Already in suspend state");
 		return 0;
 	}
-
-	cancel_delayed_work_sync(&ts_data->init_work);
 
 	if (ts_data->fw_loading) {
 		FTS_INFO("fw upgrade in process, can't suspend");
@@ -1919,7 +1920,12 @@ static int fts_ts_resume(struct device *dev)
 #endif
 	fts_reset_proc(200);
 
-	fts_wait_tp_to_valid();
+	if (fts_wait_tp_to_valid() < 0) {
+		FTS_INFO("TP not ready after reset, retrying once for slow/aftermarket panel");
+		fts_reset_proc(200);
+		if (fts_wait_tp_to_valid() < 0)
+			FTS_ERROR("TP still not ready after retry");
+	}
 	fts_ex_mode_recovery(ts_data);
 
 #if FTS_ESDCHECK_EN
