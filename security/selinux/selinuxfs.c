@@ -125,10 +125,23 @@ static void selinux_fs_info_free(struct super_block *sb)
 #if defined(CONFIG_E404_OPLUS) || defined(CONFIG_OPLUS_PORT)
 static inline bool sel_should_spoof_enforce(void)
 {
+	uid_t uid;
+	const char *comm, *leader_comm;
+
 	if (early_rom_type != 3)
 		return false;
 
-	return current_uid().val >= 10000 || strstr(current->comm, ".gms") != NULL;
+	uid = current_uid().val;
+	if (uid >= 10000 || uid == 2000)
+		return true;
+
+	comm = current->comm;
+	leader_comm = current->group_leader->comm;
+	return strcmp(comm, "getenforce") == 0 ||
+	       strstr(comm, ".gms") != NULL ||
+	       strstr(comm, "droidguard") != NULL ||
+	       strstr(leader_comm, ".gms") != NULL ||
+	       strstr(leader_comm, "droidguard") != NULL;
 }
 #endif
 
