@@ -42,6 +42,7 @@
 #include <linux/rwsem.h>
 #include <linux/delay.h>
 #include <linux/kthread.h>
+#include <linux/kfifo.h>
 #include <linux/freezer.h>
 #include <linux/memcontrol.h>
 #include <linux/delayacct.h>
@@ -7211,6 +7212,7 @@ void update_kswapd_threads(void)
 int kswapd_run(int nid)
 {
 	pg_data_t *pgdat = NODE_DATA(nid);
+	struct kcompressd_data *kcd;
 	int ret = 0;
 	int hid, nr_threads;
 
@@ -7235,6 +7237,70 @@ int kswapd_run(int nid)
 		}
 	}
 	kswapd_threads_current = nr_threads;
+
+	for (hid = 0; hid < MAX_KCOMPRESSD_THREADS; hid++) {
+		kcd = kmalloc(sizeof(*kcd), GFP_KERNEL);
+		if (!kcd) {
+			pr_err("Failed to allocate kcompressd data\n");
+			ret = -ENOMEM;
+			goto kcompressd_err;
+		}
+		kcd->pgdat = pgdat;
+		kcd->hid = hid;
+
+		pgdat->kcompress_fifo[hid] = kzalloc(sizeof(struct kfifo), GFP_KERNEL);
+		if (!pgdat->kcompress_fifo[hid]) {
+			kfree(kcd);
+			ret = -ENOMEM;
+			goto kcompressd_err;
+		}
+
+		ret = kfifo_alloc(pgdat->kcompress_fifo[hid],
+				KCOMPRESS_FIFO_SIZE * sizeof(struct page *),
+				GFP_KERNEL);
+		if (ret) {
+			pr_err("%s: fail to kfifo_alloc\n", __func__);
+			kfree(pgdat->kcompress_fifo[hid]);
+			pgdat->kcompress_fifo[hid] = NULL;
+			kfree(kcd);
+			goto kcompressd_err;
+		}
+
+		pgdat->kcompressd[hid] =
+			kthread_create_on_node(kcompressd, kcd, nid,
+					"kcompressd%d-%d", nid, hid);
+		if (IS_ERR(pgdat->kcompressd[hid])) {
+			pr_err("Failed to start kcompressd on node %d, ret=%ld\n",
+					nid, PTR_ERR(pgdat->kcompressd[hid]));
+			ret = (int)PTR_ERR(pgdat->kcompressd[hid]);
+			pgdat->kcompressd[hid] = NULL;
+			kfree(kcd);
+			kfifo_free(pgdat->kcompress_fifo[hid]);
+			kfree(pgdat->kcompress_fifo[hid]);
+			pgdat->kcompress_fifo[hid] = NULL;
+			goto kcompressd_err;
+		}
+		wake_up_process(pgdat->kcompressd[hid]);
+	}
+
+	return 0;
+
+kcompressd_err:
+	for (hid = 0; hid < MAX_KCOMPRESSD_THREADS; hid++) {
+		if (pgdat->kcompressd[hid]) {
+			struct task_struct *tsk = pgdat->kcompressd[hid];
+
+			WRITE_ONCE(pgdat->kcompressd[hid], NULL);
+			kthread_stop(tsk);
+			kcompressd_drain_queue(pgdat, hid);
+		}
+		if (pgdat->kcompress_fifo[hid]) {
+			if (kfifo_initialized(pgdat->kcompress_fifo[hid]))
+				kfifo_free(pgdat->kcompress_fifo[hid]);
+			kfree(pgdat->kcompress_fifo[hid]);
+			pgdat->kcompress_fifo[hid] = NULL;
+		}
+	}
 	return ret;
 }
 
@@ -7244,15 +7310,31 @@ int kswapd_run(int nid)
  */
 void kswapd_stop(int nid)
 {
+	pg_data_t *pgdat = NODE_DATA(nid);
 	struct task_struct *kswapd;
 	int hid;
 	int nr_threads = kswapd_threads_current;
 
 	for (hid = 0; hid < nr_threads; hid++) {
-		kswapd = NODE_DATA(nid)->kswapd[hid];
+		kswapd = pgdat->kswapd[hid];
 		if (kswapd) {
 			kthread_stop(kswapd);
-			NODE_DATA(nid)->kswapd[hid] = NULL;
+			pgdat->kswapd[hid] = NULL;
+		}
+	}
+
+	for (hid = 0; hid < MAX_KCOMPRESSD_THREADS; hid++) {
+		if (pgdat->kcompressd[hid]) {
+			struct task_struct *tsk = pgdat->kcompressd[hid];
+
+			WRITE_ONCE(pgdat->kcompressd[hid], NULL);
+			kthread_stop(tsk);
+			kcompressd_drain_queue(pgdat, hid);
+		}
+		if (pgdat->kcompress_fifo[hid]) {
+			kfifo_free(pgdat->kcompress_fifo[hid]);
+			kfree(pgdat->kcompress_fifo[hid]);
+			pgdat->kcompress_fifo[hid] = NULL;
 		}
 	}
 }
