@@ -1279,10 +1279,17 @@ void kgsl_set_performance_mode(bool enable)
 	clear_bit(KGSL_PWRFLAGS_POWER_ON, &pwr->ctrl_flags);
 
 	if (enable) {
-		if (pwr->num_pwrlevels >= 2)
-			pwr->min_pwrlevel = clamp_t(unsigned int, 1,
-						    pwr->max_pwrlevel,
-						    pwr->num_pwrlevels - 2);
+		if (pwr->num_pwrlevels >= 2) {
+			unsigned int lvl = pwr->max_pwrlevel;
+			unsigned int i;
+
+			/* Pick lowest active pwrlevel >= 300 MHz (330MHz on OC, 305MHz on Stock) */
+			for (i = pwr->max_pwrlevel; i <= pwr->num_pwrlevels - 2; i++) {
+				if (pwr->pwrlevels[i].gpu_freq >= 300000000)
+					lvl = i;
+			}
+			pwr->min_pwrlevel = lvl;
+		}
 		pwr->interval_timeout = msecs_to_jiffies(200);
 		if (adreno_dev)
 			clear_bit(ADRENO_THROTTLING_CTRL, &adreno_dev->pwrctrl_flag);

@@ -363,42 +363,39 @@ static const struct ki_profile_tune ki_tunes[KI_PROFILE_MAX] = {
 		.wmark_scale = 12, .vfs_cache_pressure = 70,
 	},
 	/*
-	 * Performance / Gaming Turbo (Zero Frame Drop & Rock-Solid FPS):
+	 * Performance / Gaming Turbo (Stable Frame Pacing & Sustained FPS):
 	 * Designed for competitive gaming (MLBB, Genshin, PUBG 90/120Hz, Wild Rift).
 	 * Instantaneous ramp-up (up_us: 0), frame-synchronized down hold (20ms / 20000us)
-	 * holds clocks across consecutive frames (60Hz=16.6ms, 90Hz=11.1ms, 120Hz=8.33ms),
-	 * completely eliminating mid-frame frequency dips and micro-stutters.
-	 * Aggressive floor frequencies prevent idle stalls during complex scenes:
-	 *   - Silver: floor 806.4MHz, hispeed 1.42GHz (load 55%), rtg_boost 1.42GHz
-	 *   - Gold:   floor 1.26GHz, hispeed 2.20GHz (load 55%), rtg_boost 2.20GHz
-	 *   - Prime:  floor 1.34GHz, hispeed 2.84GHz (load 55%), rtg_boost 2.84GHz
-	 * Sched boost enabled (.sched_boost = 1 / FULL_THROTTLE_BOOST): activates
-	 * core_ctl un-isolation, enables WALT frequency aggregation, and forces
-	 * placement policy to SCHED_BOOST_ON_BIG so render/audio threads are prioritized on Big cores.
-	 * Touch sched boost enabled (150ms hold) for ultra-responsive gaming input.
-	 * Window stats policy = 1 (WINDOW_STATS_MAX): responds immediately to peak load
-	 * bursts without latency from averaging.
-	 * Eager game thread promotion (up_migrate 55/40, grp 65/50) locks render pipelines to Big cores.
+	 * holds clocks across consecutive frames (60Hz=16.6ms, 90Hz=11.1ms, 120Hz=8.33ms).
+	 * Moderate floor frequencies avoid idle stalls without tripping thermal guard/LMh:
+	 *   - Silver: floor 691.2MHz, hispeed 1.42GHz (load 65%), rtg_boost 1.42GHz
+	 *   - Gold:   floor 1.05GHz, hispeed 2.20GHz (load 65%), rtg_boost 2.20GHz
+	 *   - Prime:  floor 1.07GHz, hispeed 2.84GHz (load 65%), rtg_boost 2.84GHz
+	 * CONSERVATIVE_BOOST (.sched_boost = 2, .touch_sched_boost = 2): boosts top-app
+	 * (game/render) to Big cores while keeping background threads on Silver to avoid
+	 * Big/Prime runqueue contention and micro-stutters.
+	 * Window stats policy = 2 (WINDOW_STATS_MAX_RECENT_AVG) for smoother frame pacing.
+	 * Balanced promotion (up_migrate 75/60, grp 80/65) reserves Big cores for heavy threads.
 	 * Uncapped hardware burst maximums (Silver 1.80GHz, Gold 2.42GHz, Prime 3.19GHz).
-	 * Memory tuning: watermark_scale 20 (sysctl max; prevents direct reclaim allocstall pauses),
+	 * Memory tuning: watermark_scale 20 (prevents direct reclaim allocstall pauses),
 	 * and vfs_cache_pressure 50 (keeps game asset textures cached in RAM).
 	 * Thermal bypass active with Thermal Auto-Guard watching at 47°C skin / 45°C batt / 85°C die.
 	 */
 	[KI_PROFILE_PERFORMANCE] = {
 		.cl = {
-			{ .up_us = 0, .down_us = 20000, .hispeed_freq = 1420800, .hispeed_load = 55, .rtg_boost_freq = 1420800, .floor_freq = 806400,  .iowait_boost_max = 50, .max_freq = 0 },
-			{ .up_us = 0, .down_us = 20000, .hispeed_freq = 2208000, .hispeed_load = 55, .rtg_boost_freq = 2208000, .floor_freq = 1267200, .iowait_boost_max = 50, .max_freq = 0 },
-			{ .up_us = 0, .down_us = 20000, .hispeed_freq = 2841600, .hispeed_load = 55, .rtg_boost_freq = 2841600, .floor_freq = 1344000, .iowait_boost_max = 50, .max_freq = 0 },
+			{ .up_us = 0, .down_us = 20000, .hispeed_freq = 1420800, .hispeed_load = 65, .rtg_boost_freq = 1420800, .floor_freq = 691200,  .iowait_boost_max = 50, .max_freq = 0 },
+			{ .up_us = 0, .down_us = 20000, .hispeed_freq = 2208000, .hispeed_load = 65, .rtg_boost_freq = 2208000, .floor_freq = 1056000, .iowait_boost_max = 50, .max_freq = 0 },
+			{ .up_us = 0, .down_us = 20000, .hispeed_freq = 2841600, .hispeed_load = 65, .rtg_boost_freq = 2841600, .floor_freq = 1075200, .iowait_boost_max = 50, .max_freq = 0 },
 		},
 		.pl = true,
 		.gpu_perf = true,
 		.thermal_throttle = false,
-		.sched_boost = 1,
-		.touch_sched_boost = 1,
+		.sched_boost = 2,
+		.touch_sched_boost = 2,
 		.touch_boost_ms = 150,
-		.up_migrate = 55, .down_migrate = 40,
-		.grp_up_migrate = 65, .grp_down_migrate = 50,
-		.window_stats_policy = 1,
+		.up_migrate = 75, .down_migrate = 60,
+		.grp_up_migrate = 80, .grp_down_migrate = 65,
+		.window_stats_policy = 2,
 		.wmark_scale = 20, .vfs_cache_pressure = 50,
 	},
 };
