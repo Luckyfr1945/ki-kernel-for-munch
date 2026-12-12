@@ -1,8 +1,8 @@
 diff --git a/kernel/Kbuild b/kernel/Kbuild
-index c21c745e..fd58c2a3 100644
+index b637cd8e..65630c0f 100644
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
-@@ -10,6 +10,10 @@ kernelsu-objs += feature/adb_root.o
+@@ -9,6 +9,10 @@ kernelsu-objs += feature/adb_root.o
  kernelsu-objs += feature/selinux_hide/selinux_hide.o
  kernelsu-objs += feature/shell_su_adb_only.o
  kernelsu-objs += feature/module_blacklist.o
@@ -13,7 +13,7 @@ index c21c745e..fd58c2a3 100644
  kernelsu-objs += hook/setuid_hook.o
  
  ifndef CONFIG_KSU_DISABLE_MANAGER
-@@ -102,7 +106,7 @@ ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
+@@ -101,7 +105,7 @@ ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
  ccflags-y += -DKSU_VERSION_FULL=\"$(KSU_VERSION_FULL)\"
  
  ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
@@ -23,10 +23,10 @@ index c21c745e..fd58c2a3 100644
  
  KERNEL_VERSION := $(VERSION).$(PATCHLEVEL)
 diff --git a/kernel/Kconfig b/kernel/Kconfig
-index 702e7f6f..040fe9f1 100644
+index da8787d1..8174fbc4 100644
 --- a/kernel/Kconfig
 +++ b/kernel/Kconfig
-@@ -236,6 +236,14 @@ config KSU_SUSFS_PRIORITY_UID_FILTER
+@@ -252,6 +252,14 @@ config KSU_SUSFS_PRIORITY_UID_FILTER
          Hide configured application UIDs from getpriority, setpriority,
          ioprio_get, and ioprio_set for unprivileged app processes.
  
@@ -42,10 +42,10 @@ index 702e7f6f..040fe9f1 100644
  
  endmenu
 diff --git a/kernel/core/init.c b/kernel/core/init.c
-index 38288fea..f5a97748 100644
+index 22265f6d..a0d25dd5 100644
 --- a/kernel/core/init.c
 +++ b/kernel/core/init.c
-@@ -37,6 +37,10 @@
+@@ -38,6 +38,10 @@
  #include "feature/selinux_hide/selinux_hide.h"
  #include "infra/symbol_resolver.h"
  #include "preinit/preinit.h"
@@ -56,7 +56,7 @@ index 38288fea..f5a97748 100644
  #include "uapi/supercall.h"
  
  #ifdef CONFIG_ARM64
-@@ -249,12 +253,17 @@ int __init kernelsu_init(void)
+@@ -250,12 +254,17 @@ int __init kernelsu_init(void)
      ksu_adb_root_init();
      ksu_selinux_hide_init();
      ksu_shell_su_adb_only_init();
@@ -1823,7 +1823,7 @@ index 00000000..71e8a1a4
 +
 +#endif // __KSU_FEATURE_NETISOLATE_H
 diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
-index 8159d66a..28d9c702 100644
+index ac261ccf..41ecbbee 100644
 --- a/kernel/feature/sucompat.c
 +++ b/kernel/feature/sucompat.c
 @@ -92,6 +92,28 @@ static const struct ksu_feature_handler su_compat_handler = {
@@ -1870,7 +1870,7 @@ index 8159d66a..28d9c702 100644
      // always flag that, to avoid old version of susfs hang in boot
      set_thread_flag(TIF_PROC_IN_KSU_EXECVE);
      return 0;
-@@ -682,9 +706,13 @@ void __init ksu_sucompat_init()
+@@ -684,9 +708,13 @@ void __init ksu_sucompat_init()
      if (ksu_register_feature_handler(&su_compat_handler)) {
          pr_err("Failed to register su_compat feature handler\n");
      }
@@ -1885,12 +1885,12 @@ index 8159d66a..28d9c702 100644
      ksu_unregister_feature_handler(KSU_FEATURE_SU_COMPAT);
  }
 diff --git a/kernel/manager/apk_sign.c b/kernel/manager/apk_sign.c
-index 81ee1810..3b24c445 100644
+index 94e45a1b..827a72d1 100644
 --- a/kernel/manager/apk_sign.c
 +++ b/kernel/manager/apk_sign.c
-@@ -39,8 +39,18 @@ static apk_sign_key_t apk_sign_keys[] = {
-     { EXPECTED_PR_BUILD_SIZE, EXPECTED_PR_BUILD_HASH }, // PR build random hash
- #endif
+@@ -34,8 +34,18 @@ struct sdesc {
+ static apk_sign_key_t apk_sign_keys[] = {
+     { EXPECTED_SIZE_BAKASU, EXPECTED_HASH_BAKASU }, /* Baka-SU/BakaSU */
  #ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
 -    { EXPECTED_SIZE_OFFICIAL, EXPECTED_HASH_OFFICIAL }, // tiann/KernelSU
 +    { EXPECTED_SIZE_OFFICIAL, EXPECTED_HASH_OFFICIAL }, // tiann/KernelSU (MKSU)
@@ -1908,7 +1908,7 @@ index 81ee1810..3b24c445 100644
  #ifdef EXPECTED_SIZE
      { EXPECTED_SIZE, EXPECTED_HASH }, // Custom
  #endif
-@@ -136,19 +146,24 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
+@@ -134,19 +144,24 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
      if (certificate_size > INT_MAX || certificate_size > (u64)(certificates_end - *pos))
          return false;
  
@@ -1936,10 +1936,10 @@ index 81ee1810..3b24c445 100644
          return false;
      }
  
-@@ -183,6 +198,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
+@@ -179,6 +194,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
+             signature_valid = true;
          }
      }
- #endif
 +    kfree(cert);
      return signature_valid;
  }
@@ -1996,7 +1996,7 @@ index a940135d..4326d84f 100644
      unsigned size;
      const char *sha256;
 diff --git a/kernel/manager/pkg_observer.c b/kernel/manager/pkg_observer.c
-index c8ec7c26..2aadcb98 100644
+index cab74ce5..bb710ff8 100644
 --- a/kernel/manager/pkg_observer.c
 +++ b/kernel/manager/pkg_observer.c
 @@ -8,6 +8,9 @@
@@ -2022,21 +2022,20 @@ index c8ec7c26..2aadcb98 100644
          cb = kzalloc(sizeof(*cb), GFP_KERNEL);
          if (cb) {
 diff --git a/kernel/manager/throne_tracker.c b/kernel/manager/throne_tracker.c
-index 200b4353..1c6e987e 100644
+index aa7ad8c9..afd8c0c9 100644
 --- a/kernel/manager/throne_tracker.c
 +++ b/kernel/manager/throne_tracker.c
-@@ -21,6 +21,10 @@
- #include "manager/manager_identity.h"
+@@ -22,6 +22,9 @@
  #include "manager/throne_tracker.h"
  #include "compat/kernel_compat.h"
-+#include "feature/dynamic_manager.h"
+ #include "feature/dynamic_manager.h"
 +#ifdef CONFIG_KSU_SUSFS
 +#include <linux/susfs.h>
 +#endif
  
  #define SYSTEM_PACKAGES_LIST_PATH "/data/system/packages.list"
  #define SYSTEM_PACKAGES_LIST_TMP_PATH "/data/system/packages.list.tmp"
-@@ -393,7 +397,7 @@ out:
+@@ -367,7 +370,7 @@ out:
      // Refresh after tracking completes, including deferred scans.
      susfs_parse_priority_app_strings();
  #endif
@@ -2045,7 +2044,7 @@ index 200b4353..1c6e987e 100644
      // Renew the sus path uid bitmap filter
      susfs_parse_sus_path_app_strings();
  #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-@@ -488,6 +492,10 @@ void ksu_handle_rename(struct dentry *old_dentry, struct dentry *new_dentry)
+@@ -462,6 +465,10 @@ void ksu_handle_rename(struct dentry *old_dentry, struct dentry *new_dentry)
      // and user install an new app before task_work executed
      // ^ race here
      track_throne(TRACK_THRONE_FROM_RENAMEAT | TRACK_THRONE_FORCE_SYNCHRONOUS);
@@ -2057,18 +2056,18 @@ index 200b4353..1c6e987e 100644
  #endif
  
 diff --git a/kernel/policy/allowlist.c b/kernel/policy/allowlist.c
-index 13494353..6f0dca7e 100644
+index 6accce4c..a428b66f 100644
 --- a/kernel/policy/allowlist.c
 +++ b/kernel/policy/allowlist.c
-@@ -40,6 +40,7 @@ static inline int __must_check ksu_kref_get_unless_zero(struct kref *kref)
+@@ -38,6 +38,7 @@ static inline int __must_check ksu_kref_get_unless_zero(struct kref *kref)
+ #include "runtime/ksud_boot.h"
+ #include "selinux/selinux.h"
  #include "policy/allowlist.h"
- #include "policy/uid_policy.h"
- #include "uapi/supercall.h"
 +#include "policy/feature.h"
  #include "manager/manager_identity.h"
  #include "infra/su_mount_ns.h"
  #include "feature/shell_su_adb_only.h"
-@@ -688,13 +689,40 @@ void ksu_prune_allowlist(bool (*is_uid_valid)(uid_t, char *, void *), void *data
+@@ -619,13 +620,40 @@ void ksu_prune_allowlist(bool (*is_uid_valid)(uid_t, char *, void *), void *data
      }
  }
  
@@ -2131,10 +2130,10 @@ index 6d61650b..c3f2fa89 100644
  
  // Features forced by boot config. Written only while parsing module params
 diff --git a/kernel/supercall/dispatch.c b/kernel/supercall/dispatch.c
-index 1bd43483..6f24606d 100644
+index df71d095..3594c84c 100644
 --- a/kernel/supercall/dispatch.c
 +++ b/kernel/supercall/dispatch.c
-@@ -12,6 +12,7 @@
+@@ -11,6 +11,7 @@
  #ifdef CONFIG_KSU_SUSFS
  #include <linux/susfs.h>
  #include <linux/susfs_def.h>
@@ -2142,20 +2141,15 @@ index 1bd43483..6f24606d 100644
  #endif
  
  #include <linux/vmalloc.h>
-@@ -36,8 +37,12 @@
- #if defined(CONFIG_KSU_MULTI_MANAGER_SUPPORT) && !defined(CONFIG_KSU_DISABLE_MANAGER)
- #include "feature/dynamic_manager.h"
+@@ -31,6 +32,7 @@
+ #include "hook/tp_marker.h"
  #endif
+ #include "feature/dynamic_manager.h"
 +#include "feature/netisolate.h"
  #include "policy/app_profile.h"
- #include "policy/uid_policy.h"
-+#ifdef CONFIG_KSU_TOOLKIT_SUPPORT
-+#include <linux/utsname.h> // utsname() and uts_sem
-+#endif
  
- #ifdef CONFIG_ARM64
- #include "compat/apatch_conflict.h"
-@@ -973,6 +978,109 @@ out:
+ #ifdef CONFIG_KSU_TOOLKIT_SUPPORT
+@@ -986,6 +988,109 @@ out:
      return ret;
  }
  
@@ -2265,7 +2259,7 @@ index 1bd43483..6f24606d 100644
  // 100. GET_FULL_VERSION - Get full version string
  static int do_get_full_version(void __user *arg)
  {
-@@ -1105,10 +1213,12 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
+@@ -1118,10 +1223,12 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
          susfs_add_sus_path_loop(arg);
          return 0;
      }
@@ -2278,9 +2272,9 @@ index 1bd43483..6f24606d 100644
  #endif //#ifdef CONFIG_KSU_SUSFS_SUS_PATH
  #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
      case CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS: {
-@@ -1354,6 +1464,42 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
-         .handler = ksu_uid_policy_get_event_fd,
-         .perm_check = manager_or_root
+@@ -1474,6 +1581,42 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
+         .handler = do_lookup_symbols,
+         .perm_check = only_root
      },
 +    {
 +        .cmd = KSU_IOCTL_GET_NETISOLATE_CONFIG,
@@ -2321,9 +2315,9 @@ index 1bd43483..6f24606d 100644
      // downstream begin
      { 
          .cmd = KSU_IOCTL_GET_FULL_VERSION,
-@@ -1373,12 +1519,66 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
+@@ -1493,12 +1636,66 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
          .handler = do_dynamic_manager,
-         .perm_check = manager_or_root
+         .perm_check = only_root 
      },
 +    { 
 +        .cmd = KSU_IOCTL_DYNAMIC_MANAGER_FINASU,
@@ -2389,10 +2383,10 @@ index 1bd43483..6f24606d 100644
          .cmd = KSU_IOCTL_GET_KERNEL_PATCH_IMPLEMENT, 
          .name = "GET_KERNEL_PATCH_IMPLEMENT", 
 diff --git a/uapi/feature.h b/uapi/feature.h
-index c540c2bd..f1c8eba0 100644
+index 55d0a7cd..a4abcef3 100644
 --- a/uapi/feature.h
 +++ b/uapi/feature.h
-@@ -8,10 +8,22 @@ enum ksu_feature_id {
+@@ -7,10 +7,22 @@ enum ksu_feature_id {
      KSU_FEATURE_SULOG = 2,
      KSU_FEATURE_ADB_ROOT = 3,
      KSU_FEATURE_SELINUX_HIDE = 4,
@@ -2480,10 +2474,10 @@ index 00000000..4a1afa16
 +
 +#endif // __KSU_UAPI_NETISOLATE_H
 diff --git a/uapi/supercall.h b/uapi/supercall.h
-index aa9c8951..690e729b 100644
+index 7324a1d6..0a3feae0 100644
 --- a/uapi/supercall.h
 +++ b/uapi/supercall.h
-@@ -8,6 +8,7 @@
+@@ -7,6 +7,7 @@
  #include "uapi/app_profile.h"
  #include "uapi/feature.h"
  #include "uapi/selinux.h"
@@ -2491,10 +2485,10 @@ index aa9c8951..690e729b 100644
  
  #define DEFINE_KSU_UAPI_CONST(type, name, val) \
      enum { name = (val) }; \
-@@ -303,14 +304,28 @@ DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_DISABLE_ESCAPE_TO_ROOT, _IO('K', 21))
+@@ -259,14 +260,28 @@ DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_SET_INIT_PGRP, _IO('K', 19))
+ DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_SULOG_FD, _IOW('K', 20, struct ksu_get_sulog_fd_cmd))
+ DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_DISABLE_ESCAPE_TO_ROOT, _IO('K', 21))
  DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_LOOKUP_SYMBOLS, _IOW('K', 22, struct ksu_lookup_symbols_cmd))
- DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_UID_POLICY_SNAPSHOT, _IOWR('K', 24, struct ksu_get_uid_policy_snapshot_cmd))
- DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_UID_POLICY_EVENT_FD, _IOW('K', 25, struct ksu_get_uid_policy_event_fd_cmd))
 +DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_NETISOLATE_CONFIG, _IOWR('K', 27, struct ksu_netisolate_config))
 +DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_SET_NETISOLATE_CONFIG, _IOW('K', 28, struct ksu_netisolate_config))
 +DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_NETISOLATE_POLICIES, _IOWR('K', 29, struct ksu_netisolate_policies))
