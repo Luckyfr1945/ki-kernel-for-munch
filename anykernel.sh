@@ -539,6 +539,7 @@ chmod 664 /sys/class/power_supply/battery/charging_enabled 2>/dev/null
 chmod 644 /sys/kernel/ki_profile/* 2>/dev/null
 chmod 666 /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
 chmod 666 /dev/ntsync 2>/dev/null
+chcon u:object_r:gpu_device:s0 /dev/ntsync 2>/dev/null
 chmod 666 /sys/devices/platform/kcal_ctrl.0/* 2>/dev/null
 chmod 644 /sys/kernel/mm/lru_gen/* 2>/dev/null
 chmod 644 /proc/mglru 2>/dev/null
