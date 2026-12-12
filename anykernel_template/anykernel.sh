@@ -544,27 +544,7 @@ if [ -d /data/adb ]; then
 
     cat << 'EOF' > /data/adb/service.d/00_nkm_bypass.sh
 #!/system/bin/sh
-SEPOLICY_CMD=""
-if [ -x /data/adb/ksud ]; then
-    SEPOLICY_CMD="/data/adb/ksud sepolicy patch"
-elif [ -x /data/adb/ksu/bin/ksud ]; then
-    SEPOLICY_CMD="/data/adb/ksu/bin/ksud sepolicy patch"
-elif [ -x /data/adb/magisk/magiskpolicy ]; then
-    SEPOLICY_CMD="/data/adb/magisk/magiskpolicy --live"
-elif command -v magiskpolicy >/dev/null 2>&1; then
-    SEPOLICY_CMD="magiskpolicy --live"
-fi
-
-if [ -n "$SEPOLICY_CMD" ]; then
-    $SEPOLICY_CMD "allow untrusted_app vendor_sysfs_battery_supply dir { search read getattr open }" 2>/dev/null
-    $SEPOLICY_CMD "allow untrusted_app vendor_sysfs_battery_supply file { read getattr open }" 2>/dev/null
-    $SEPOLICY_CMD "allow untrusted_app_all vendor_sysfs_battery_supply dir { search read getattr open }" 2>/dev/null
-    $SEPOLICY_CMD "allow untrusted_app_all vendor_sysfs_battery_supply file { read getattr open }" 2>/dev/null
-    $SEPOLICY_CMD "allow system_app sysfs_ro file { read open getattr }" 2>/dev/null
-    $SEPOLICY_CMD "allow hal_displayfeature_xiaomi_default vendor_default_prop property_service set" 2>/dev/null
-    $SEPOLICY_CMD "allow platform_app vendor_display_prop file { read open getattr }" 2>/dev/null
-    $SEPOLICY_CMD "allow vendor_hal_perf_default system_server dir search" 2>/dev/null
-fi
+# Avoid live sepolicy reloads during on_services: BakaSU policydb reloads race with HAL init (e.g. FPC)
 
 # Battery & charging sysfs permissions
 chmod 664 /sys/class/power_supply/battery/input_suspend 2>/dev/null
