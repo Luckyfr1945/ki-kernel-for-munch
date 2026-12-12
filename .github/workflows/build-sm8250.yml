@@ -127,7 +127,7 @@ jobs:
       # fs/nomount and security/baseband-guard are symlinks tracked in git.
       - name: Setup External Modules (BakaSU, NoMount, Baseband-guard)
         env:
-          BAKASU_REV: 8b98ae9133db451b18069e162fd888742f7d2dd3  # + .github/ci-patches/bakasu.patch
+          BAKASU_REV: ffab1e209dadbcc720a5e851f7be56a902ae8417  # dev (UAPI v7) + .github/ci-patches/bakasu.patch
           NOMOUNT_REV: 6849f00a342b80338fb4398765f75f014dbcd557  # upstream master
           BBG_REV: a54e0dc6cf0aff4dd87fec49644a02d2eb612905
         run: |
