@@ -295,13 +295,14 @@ index 5db79442..36355d1c 100644
      default:
 diff --git a/kernel/feature/hide_bootloader.c b/kernel/feature/hide_bootloader.c
 new file mode 100644
-index 00000000..8c5e589c
+index 00000000..57a0379c
 --- /dev/null
 +++ b/kernel/feature/hide_bootloader.c
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,42 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include <linux/cache.h>
 +#include <linux/compiler.h>
++#include <linux/init.h>
 +#include <linux/printk.h>
 +#include <linux/types.h>
 +
@@ -330,7 +331,7 @@ index 00000000..8c5e589c
 +    .set_handler = hide_bootloader_feature_set,
 +};
 +
-+void ksu_hide_bootloader_init(void)
++void __init ksu_hide_bootloader_init(void)
 +{
 +    if (ksu_register_feature_handler(&hide_bootloader_handler))
 +        pr_err("hide_bootloader: failed to register feature handler\n");
