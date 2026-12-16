@@ -39,6 +39,7 @@
 #include <lim_security_utils.h>
 #include "wmm_apsd.h"
 #include "wma.h"
+#include "wlan_reg_services_api.h"
 
 /*--------------------------------------------------------------------------
    Initialize the FT variables.
@@ -185,8 +186,8 @@ void lim_ft_prepare_add_bss_req(struct mac_context *mac,
 			     sizeof(pAddBssParams->staContext.ht_caps));
 	}
 
-	ft_session->htSecondaryChannelOffset =
-		pBeaconStruct->HTInfo.secondaryChannelOffset;
+	ft_session->htSecondaryChannelOffset = chan_width_support ?
+		pBeaconStruct->HTInfo.secondaryChannelOffset : NO_SEC_CH;
 	sta_ctx = &pAddBssParams->staContext;
 
 	if (ft_session->vhtCapability &&
@@ -506,6 +507,19 @@ static void lim_fill_dot11mode(struct mac_context *mac_ctx,
 #endif
 
 #if defined(WLAN_FEATURE_HOST_ROAM) || defined(WLAN_FEATURE_ROAM_OFFLOAD)
+/* Match the HT40 check in csr_get_cb_mode_from_ies() on initial join.
+ * The target AP can advertise a wider channel than the STA can use.
+ */
+static bool lim_ft_can_bond_5ghz(struct mac_context *mac, uint32_t freq,
+				 uint8_t offset)
+{
+	struct ch_params params = { .ch_width = CH_WIDTH_40MHZ };
+
+	wlan_reg_set_channel_params_for_freq(mac->pdev, freq, 0, &params);
+	return params.ch_width == CH_WIDTH_40MHZ &&
+	       params.sec_ch_offset == offset;
+}
+
 /*------------------------------------------------------------------
  *
  * Setup the new session for the pre-auth AP.
@@ -601,6 +615,15 @@ void lim_fill_ft_session(struct mac_context *mac,
 	ft_session->htSupportedChannelWidthSet =
 	    (pBeaconStruct->HTInfo.present) ?
 	    (cbEnabledMode && pBeaconStruct->HTInfo.recommendedTxWidthSet) : 0;
+	if (ft_session->htSupportedChannelWidthSet &&
+	    wlan_reg_is_5ghz_ch_freq(ft_session->curr_op_freq) &&
+	    !lim_ft_can_bond_5ghz(mac, ft_session->curr_op_freq,
+				   pBeaconStruct->HTInfo.secondaryChannelOffset)) {
+		pe_info("FT: using 20 MHz on %u MHz, AP secondary offset %u",
+			ft_session->curr_op_freq,
+			pBeaconStruct->HTInfo.secondaryChannelOffset);
+		ft_session->htSupportedChannelWidthSet = 0;
+	}
 	ft_session->htRecommendedTxWidthSet =
 		ft_session->htSupportedChannelWidthSet;
 
