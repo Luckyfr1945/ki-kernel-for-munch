@@ -372,21 +372,24 @@ static DEVICE_ATTR(pet_time, 0400, wdog_pet_time_get, NULL);
 
 static void pet_watchdog(struct msm_watchdog_data *wdog_dd)
 {
-	int slack, i, count, prev_count = 0;
+	int slack, i, count, prev_count = -1;
 	unsigned long long time_ns;
 	unsigned long long slack_ns;
 	unsigned long long bark_time_ns = wdog_dd->bark_time * 1000000ULL;
 
-	for (i = 0; i < 2; i++) {
+	/* Slack is diagnostic only. Never delay the pet indefinitely waiting
+	 * for two matching samples of the asynchronous counter.
+	 */
+	for (i = 0; i < 8; i++) {
 		count = (__raw_readl(wdog_dd->base + WDT0_STS) >> 1) & 0xFFFFF;
-		if (count != prev_count) {
-			prev_count = count;
-			i = 0;
+		if (count == prev_count) {
+			slack = ((wdog_dd->bark_time * WDT_HZ) / 1000) - count;
+			if (slack >= 0 && slack < wdog_dd->min_slack_ticks)
+				wdog_dd->min_slack_ticks = slack;
+			break;
 		}
+		prev_count = count;
 	}
-	slack = ((wdog_dd->bark_time * WDT_HZ) / 1000) - count;
-	if (slack < wdog_dd->min_slack_ticks)
-		wdog_dd->min_slack_ticks = slack;
 	__raw_writel(1, wdog_dd->base + WDT0_RST);
 	time_ns = sched_clock();
 	slack_ns = (wdog_dd->last_pet + bark_time_ns) - time_ns;
