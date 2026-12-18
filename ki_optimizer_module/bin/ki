@@ -91,23 +91,31 @@ set_profile() {
     if ! verify_kernel; then return 1; fi
     local val="$1"
     local silent="$2"
+    local target=""
     case "$val" in
         0|battery|bat)
+            target="0"
             echo 0 > /proc/ki_profile 2>/dev/null || echo 0 > /sys/kernel/ki_profile/mode 2>/dev/null
             [ -z "$silent" ] && echo -e "${G}✔ CPU Profile set to: [0] BATTERY SAVER${X}"
             ;;
         1|balanced|bal)
+            target="1"
             echo 1 > /proc/ki_profile 2>/dev/null || echo 1 > /sys/kernel/ki_profile/mode 2>/dev/null
             [ -z "$silent" ] && echo -e "${B}✔ CPU Profile set to: [1] BALANCED${X}"
             ;;
         2|perf|performance|turbo)
+            target="2"
             echo 2 > /proc/ki_profile 2>/dev/null || echo 2 > /sys/kernel/ki_profile/mode 2>/dev/null
             [ -z "$silent" ] && echo -e "${Y}✔ CPU Profile set to: [2] TURBO PERFORMANCE${X}"
             ;;
         *)
             [ -z "$silent" ] && echo -e "${R}Usage: ki [0|1|2|battery|balanced|perf]${X}"
+            return 1
             ;;
     esac
+    if [ -z "$silent" ] && [ -f "$CONF_PATH" ]; then
+        sed -i -E "s/^KI_PROFILE=.*/KI_PROFILE=${target}/" "$CONF_PATH" 2>/dev/null
+    fi
 }
 
 set_mglru() {
@@ -139,10 +147,12 @@ set_bypass() {
     if [ "$val" = "1" ] || [ "$val" = "on" ] || [ "$val" = "enable" ]; then
         echo 1 > /proc/bypass_charging 2>/dev/null
         echo 1 > /sys/class/power_supply/battery/bypass_charging 2>/dev/null
+        [ -z "$silent" ] && [ -f "$CONF_PATH" ] && sed -i -E "s/^BYPASS_CHARGING=.*/BYPASS_CHARGING=1/" "$CONF_PATH" 2>/dev/null
         [ -z "$silent" ] && echo -e "${G}✔ Bypass Charging: ACTIVATED (Direct wall power, safety intact)!${X}"
     else
         echo 0 > /proc/bypass_charging 2>/dev/null
         echo 0 > /sys/class/power_supply/battery/bypass_charging 2>/dev/null
+        [ -z "$silent" ] && [ -f "$CONF_PATH" ] && sed -i -E "s/^BYPASS_CHARGING=.*/BYPASS_CHARGING=0/" "$CONF_PATH" 2>/dev/null
         [ -z "$silent" ] && echo -e "${Y}✔ Bypass Charging: DEACTIVATED (Normal Charging)${X}"
     fi
 }
@@ -154,10 +164,18 @@ set_fastcharge() {
     if [ "$val" = "1" ] || [ "$val" = "on" ] || [ "$val" = "enable" ]; then
         echo 1 > /sys/kernel/fast_charge/force_fast_charge 2>/dev/null
         echo 1 > /sys/kernel/fast_charge/screen_on_fast_charge 2>/dev/null
+        if [ -z "$silent" ] && [ -f "$CONF_PATH" ]; then
+            sed -i -E "s/^FORCE_FAST_CHARGE=.*/FORCE_FAST_CHARGE=1/" "$CONF_PATH" 2>/dev/null
+            sed -i -E "s/^SCREEN_ON_FAST_CHARGE=.*/SCREEN_ON_FAST_CHARGE=1/" "$CONF_PATH" 2>/dev/null
+        fi
         [ -z "$silent" ] && echo -e "${G}✔ Fast Charge Overdrive: ON!${X}"
     else
         echo 0 > /sys/kernel/fast_charge/force_fast_charge 2>/dev/null
         echo 0 > /sys/kernel/fast_charge/screen_on_fast_charge 2>/dev/null
+        if [ -z "$silent" ] && [ -f "$CONF_PATH" ]; then
+            sed -i -E "s/^FORCE_FAST_CHARGE=.*/FORCE_FAST_CHARGE=0/" "$CONF_PATH" 2>/dev/null
+            sed -i -E "s/^SCREEN_ON_FAST_CHARGE=.*/SCREEN_ON_FAST_CHARGE=0/" "$CONF_PATH" 2>/dev/null
+        fi
         [ -z "$silent" ] && echo -e "${Y}✔ Fast Charge Overdrive: OFF${X}"
     fi
 }
@@ -166,13 +184,17 @@ set_thermal() {
     if ! verify_kernel; then return 1; fi
     local val="$1"
     local silent="$2"
-    if [ "$val" = "0" ] || [ "$val" = "off" ] || [ "$val" = "disable" ] || [ "$val" = "bypass" ]; then
+    if [ "$val" = "-1" ] || [ "$val" = "auto" ]; then
+        echo -1 > /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
+        [ -z "$silent" ] && [ -f "$CONF_PATH" ] && sed -i -E "s/^THERMAL_THROTTLE=.*/THERMAL_THROTTLE=-1/" "$CONF_PATH" 2>/dev/null
+        [ -z "$silent" ] && echo -e "${B}✔ Thermal Guard: AUTO (Follow profile, bypass in Performance)${X}"
+    elif [ "$val" = "0" ] || [ "$val" = "off" ] || [ "$val" = "disable" ] || [ "$val" = "bypass" ]; then
         echo 0 > /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
-        [ -f "$CONF_PATH" ] && sed -i -E "s/^THERMAL_THROTTLE=.*/THERMAL_THROTTLE=0/" "$CONF_PATH" 2>/dev/null
+        [ -z "$silent" ] && [ -f "$CONF_PATH" ] && sed -i -E "s/^THERMAL_THROTTLE=.*/THERMAL_THROTTLE=0/" "$CONF_PATH" 2>/dev/null
         [ -z "$silent" ] && echo -e "${Y}✔ Thermal Guard: BYPASS (Gaming unlocked, kernel auto-guard active)!${X}"
     else
         echo 1 > /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
-        [ -f "$CONF_PATH" ] && sed -i -E "s/^THERMAL_THROTTLE=.*/THERMAL_THROTTLE=1/" "$CONF_PATH" 2>/dev/null
+        [ -z "$silent" ] && [ -f "$CONF_PATH" ] && sed -i -E "s/^THERMAL_THROTTLE=.*/THERMAL_THROTTLE=1/" "$CONF_PATH" 2>/dev/null
         [ -z "$silent" ] && echo -e "${G}✔ Thermal Guard: ACTIVE (Normal Thermal Protection)${X}"
     fi
 }
@@ -316,11 +338,13 @@ interactive_menu() {
                 fi
                 ;;
             t|T)
-                cur_t=$(cat /sys/kernel/ki_profile/thermal_throttle 2>/dev/null || echo "1")
-                if [ "$cur_t" = "0" ]; then
+                cur_t=$(grep -E "^THERMAL_THROTTLE=" "$CONF_PATH" 2>/dev/null | head -n 1 | cut -d'=' -f2 | tr -d ' "\r')
+                if [ "$cur_t" = "-1" ]; then
+                    set_thermal 0
+                elif [ "$cur_t" = "0" ]; then
                     set_thermal 1
                 else
-                    set_thermal 0
+                    set_thermal -1
                 fi
                 ;;
             r|R) apply_config ;;
@@ -422,7 +446,7 @@ EOF
         echo "  ki mglru [0|1|7]: MGLRU Mode (0=Off, 1=Standard, 7=Gaming Turbo)"
         echo "  ki bypass [1|0]: Enable/Disable Bypass Charging"
         echo "  ki fc [1|0]    : Enable/Disable Fast Charge Overdrive"
-        echo "  ki thermal [1|0]: Enable/Bypass Thermal Guard"
+        echo "  ki thermal [auto|1|0]: Thermal Guard (Auto=Follow Profile, 1=Always On, 0=Bypass)"
         echo "  ki wifi [auto|1|0]: WiFi Gaming Low Latency (Auto=Perf, 1=Always On, 0=Off)"
         echo "  ki reload      : Apply settings from /sdcard/ki_optimizer.conf"
         echo "  ki crashlog [on|off|status|export]: SOD / crash logger (off by default)"

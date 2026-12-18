@@ -250,18 +250,21 @@
         </div>
 
         <!-- Thermal Throttling -->
-        <div class="setting-row" id="row-thermal">
+        <div class="setting-row setting-row-stack" id="row-thermal">
           <div class="setting-info">
             <div class="setting-title-row">
               <h3>Thermal Throttling</h3>
               <span class="setting-badge status-detail" id="badge-thermal">Checking...</span>
             </div>
-            <p>Limits performance as the device heats up.</p>
+            <p>Auto follows the active profile (active in Battery/Balanced, bypassed with Auto-Guard in Turbo).</p>
           </div>
-          <label class="switch" aria-label="Toggle thermal throttling">
-            <input type="checkbox" id="toggle-thermal">
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
+          <div class="select-wrap">
+            <select class="custom-select" id="select-thermal">
+              <option value="-1">Auto (Follow Profile)</option>
+              <option value="1">Always On</option>
+              <option value="0">Bypass (Auto-Guard)</option>
+            </select>
+          </div>
         </div>
 
         <!-- TCP Congestion Control -->

@@ -130,7 +130,7 @@ const toggleDynFsync = document.getElementById("toggle-dynfsync");
 const badgeDynFsync = document.getElementById("badge-dynfsync");
 
 const rowThermal = document.getElementById("row-thermal");
-const toggleThermal = document.getElementById("toggle-thermal");
+const selectThermal = document.getElementById("select-thermal");
 const badgeThermal = document.getElementById("badge-thermal");
 
 const rowTcp = document.getElementById("row-tcp");
@@ -305,7 +305,7 @@ function populateTcpOptions(availRaw, curTcp) {
   const formatLabel = (name) => {
     switch (name) {
       case "bbr3": return "bbr3 (Google BBRv3)";
-      case "bbr": return "bbr (Google BBRv1)";
+      case "bbr": return "bbr (Google BBRv3 alias)";
       case "westwood-sub": return "westwood-sub (Loss-Tolerant)";
       case "westwood": return "westwood (Loss-Tolerant)";
       case "cubic": return "cubic (Standard Linux)";
@@ -434,10 +434,18 @@ async function refreshState() {
       fi
 
       HAS_THERMAL=0
-      VAL_THERMAL=1
+      VAL_THERMAL=-1
       if [ -f /sys/kernel/ki_profile/thermal_throttle ]; then
         HAS_THERMAL=1
-        VAL_THERMAL="$(cat /sys/kernel/ki_profile/thermal_throttle 2>/dev/null || echo '1')"
+        CONF_THROT=""
+        for C in /sdcard/ki_optimizer.conf /sdcard/ki_settings.conf; do
+          [ -f "$C" ] && CONF_THROT="$(grep -E '^THERMAL_THROTTLE=' "$C" 2>/dev/null | head -n 1 | cut -d'=' -f2 | tr -d ' \"\r')" && break
+        done
+        if [ "$CONF_THROT" = "-1" ] || [ "$CONF_THROT" = "0" ] || [ "$CONF_THROT" = "1" ]; then
+          VAL_THERMAL="$CONF_THROT"
+        else
+          VAL_THERMAL="$(cat /sys/kernel/ki_profile/thermal_throttle 2>/dev/null || echo '-1')"
+        fi
       fi
 
       VAL_SWAP="$(cat /proc/sys/vm/swappiness 2>/dev/null || echo '130')"
@@ -533,7 +541,21 @@ async function refreshState() {
     updateFeatureRow(rowScreenOff, toggleScreenOff, badgeScreenOff, props["HAS_SCREENOFF"] === "1", props["VAL_SCREENOFF"] === "1", "Active", "Off");
     updateFeatureRow(rowWakelock, toggleWakelock, badgeWakelock, props["HAS_WAKELOCK"] === "1", props["VAL_WAKELOCK"] === "1", "Active", "Off");
     updateFeatureRow(rowDynFsync, toggleDynFsync, badgeDynFsync, props["HAS_DYNSYNC"] === "1", props["VAL_DYNSYNC"] === "1", "Active", "Off");
-    updateFeatureRow(rowThermal, toggleThermal, badgeThermal, props["HAS_THERMAL"] === "1", props["VAL_THERMAL"] === "1", "Active", "Bypass");
+    if (rowThermal && selectThermal && badgeThermal) {
+      const hasThrot = props["HAS_THERMAL"] === "1";
+      selectThermal.disabled = !hasThrot;
+      rowThermal.classList.toggle("is-unsupported", !hasThrot);
+      if (hasThrot) {
+        const throtVal = (props["VAL_THERMAL"] || "-1").trim();
+        selectThermal.value = throtVal;
+        badgeThermal.textContent = throtVal === "1" ? "Always On" : throtVal === "0" ? "Bypass" : "Auto";
+        badgeThermal.classList.remove("is-unsupported");
+        badgeThermal.classList.toggle("is-off", throtVal === "0");
+      } else {
+        badgeThermal.textContent = "Unsupported";
+        badgeThermal.classList.add("is-unsupported");
+      }
+    }
 
     if (badgeSwappiness && props["VAL_SWAP"]) {
       badgeSwappiness.textContent = `Default (${props["VAL_SWAP"]})`;
@@ -573,7 +595,7 @@ async function applyChanges(silent = false) {
   const screenoff = toggleScreenOff?.checked ? 1 : 0;
   const wakelock = toggleWakelock?.checked ? 1 : 0;
   const dynfsync = toggleDynFsync?.checked ? 1 : 0;
-  const thermal = toggleThermal?.checked ? 1 : 0;
+  const thermal = selectThermal ? selectThermal.value : "-1";
   const tcp = selectTcp ? selectTcp.value : "cubic";
   const wifill = selectWifiLl ? selectWifiLl.value : "-1";
 
@@ -613,10 +635,8 @@ async function applyChanges(silent = false) {
     echo ${dynfsync} > /sys/kernel/dyn_fsync/dyn_fsync_active 2>/dev/null
 
     # 8. Apply Thermal Throttle Guard
-    if [ "${thermal}" = "0" ]; then
-      echo 0 > /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
-    else
-      echo 1 > /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
+    if [ -f /sys/kernel/ki_profile/thermal_throttle ]; then
+      echo "${thermal}" > /sys/kernel/ki_profile/thermal_throttle 2>/dev/null
     fi
 
     # 9. Apply TCP Congestion Control
@@ -752,11 +772,12 @@ toggleDynFsync?.addEventListener("change", (e) => {
   }
 });
 
-toggleThermal?.addEventListener("change", (e) => {
+selectThermal?.addEventListener("change", (e) => {
   haptic(10);
   if (badgeThermal) {
-    badgeThermal.textContent = e.target.checked ? "Active" : "Bypass";
-    badgeThermal.classList.toggle("is-off", !e.target.checked);
+    const v = e.target.value;
+    badgeThermal.textContent = v === "1" ? "Always On" : v === "0" ? "Bypass" : "Auto";
+    badgeThermal.classList.toggle("is-off", v === "0");
   }
 });
 
