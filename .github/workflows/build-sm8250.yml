@@ -1,6 +1,12 @@
 name: Build SM8250 Kernel
 
 on:
+  # Compile check only: munch, KSU+SuSFS, AOSP + MIUI, no Telegram upload
+  push:
+    branches: [main, beta-test]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
       device:
@@ -64,7 +70,7 @@ jobs:
     steps:
       - id: set-matrix
         run: |
-          CHOSEN_DEV=$(echo "${{ inputs.device }}" | awk '{print $1}')
+          CHOSEN_DEV=$(echo "${{ inputs.device || 'munch' }}" | awk '{print $1}')
           if [ "$CHOSEN_DEV" = "popular" ]; then
             echo 'devices=["alioth","lmi"]' >> $GITHUB_OUTPUT
           elif [ "$CHOSEN_DEV" = "all" ]; then
@@ -73,14 +79,14 @@ jobs:
             echo "devices=[\"$CHOSEN_DEV\"]" >> $GITHUB_OUTPUT
           fi
 
-          CHOSEN_VAR=$(echo "${{ inputs.variant }}" | awk '{print $1}')
+          CHOSEN_VAR=$(echo "${{ inputs.variant || 'ksu' }}" | awk '{print $1}')
           if [ "$CHOSEN_VAR" = "all" ]; then
             echo 'variants=["ksu","nosusfs","noksu"]' >> $GITHUB_OUTPUT
           else
             echo "variants=[\"$CHOSEN_VAR\"]" >> $GITHUB_OUTPUT
           fi
 
-          CHOSEN_OS=$(echo "${{ inputs.target_os }}" | awk '{print $1}')
+          CHOSEN_OS=$(echo "${{ inputs.target_os || 'both' }}" | awk '{print $1}')
           echo "target_os=$CHOSEN_OS" >> $GITHUB_OUTPUT
 
       - name: Cache Neutron Clang 24
@@ -119,7 +125,7 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ inputs.branch || github.sha }}
           fetch-depth: 1
 
       # External modules are pinned to the exact commits used for local
@@ -190,7 +196,7 @@ jobs:
           if-no-files-found: error
 
       - name: Send Flashable Zip to Telegram
-        if: success()
+        if: success() && github.event_name == 'workflow_dispatch'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID || '-1004420069477' }}
