@@ -18,10 +18,10 @@
 - Defconfigs for other SM8250 devices (alioth, apollo, lmi, umi, cmi, cas, thyme, pipa, elish, enuma, dagu, psyche) with parallel CI builds
 
 ### Root & Hiding
-- KernelSU (BakaSU, UAPI v6) with LSM hooks and 32-bit userspace support
+- KernelSU (BakaSU, UAPI v7) with LSM hooks and 32-bit userspace support
 - Multi-manager: BakaSU, ReSukiSU, OriginSU (RSA 4096-bit), FinaSU, MidoriSU, KowSU, KSUN, RKSU, MKSU, YukiSU
 - SuSFS v2.4.0: sus_path, sus_map, sus_netlink, sus_su, sus_mount, sus_kstat, sus_overlayfs, open_redirect, cmdline/bootconfig spoof, symbol hiding, AVC log spoofing, priority UID filter (multi-user & dual apps)
-- NoMount v2.3.0 kernel integration (inode-based rules, pre-opened backing file cache)
+- NoMount v2.4.0 kernel integration (inode-based rules, pre-opened backing file cache)
 - Baseband-guard LSM
 - Built-in fgetpriority UID priority hiding (defeats Applist Detector/Momo)
 - Per-UID SELinux enforcing spoof for OPlus ports
@@ -56,7 +56,7 @@
 - Ramdisk decompressors: GZIP, BZIP2, LZMA, XZ, LZO, LZ4
 
 ### Networking
-- TCP: CUBIC (default), BBRv3 port (`bbr`/`bbr3`, experimental), Westwood-sub port (`westwood`/`westwood-sub`, experimental) — Qdisc: FQ (default), CAKE, FQ_CODEL, HTB, netem
+- TCP: Westwood+ (`westwood`, default), CUBIC, BBRv3 port (`bbr`/`bbr3`, experimental), Westwood-sub port (`westwood-sub`, experimental) — Qdisc: FQ_CODEL (default), FQ, CAKE, HTB, netem
 - Hotspot: `close_range` syscall backport so Android 17 netd can start dnsmasq (DNS on the hotspot gateway), Android BPF tethering offload active, TTL/HopLimit kept toward the carrier with loop protection
 - Protocol-specific USB tether names (`ncm%d`, `rndis%d`, `ecm%d`)
 - Full netfilter/iptables incl. IPv6 NAT/NPT, TPROXY, quota2, TTL/HL, CHECKSUM
@@ -123,6 +123,9 @@
 ---
 
 - Wi-Fi gaming low latency (`qcacld-3.0` / `qca-wifi-host-cmn`): fixed false DHCP indication and connect runtime PM leak on `set_power_mgmt`, added `delayed_work` retry and post-enable kick so state transitions are not dropped, kept WLM at level 3 while active, restored configured `auto_bmps_timer_val` on exit, suppressed off-channel background and PNO scans while associated with healthy RSSI, and restored standard QDF wakelocks alongside Boeffla Wakelock Blocker.
+- Security: backported about 1,100 fixes from the CIP `linux-4.19.y-st` tree (up to `v4.19.325-cip136`), limited to code this kernel compiles: USB, Bluetooth, netfilter, IPv4/IPv6, packet sockets, HID, ALSA, ext4, F2FS, SCTP, binder and core kernel. Includes the `packet_set_ring()` race (CVE-2025-38617).
+- Security: added the Cortex-A77 broadcast TLBI workaround (CVE-2025-10263) and re-enabled the Spectre-BHB mitigation. Both add a small cost to TLB flushes and kernel entry.
+- TCP default is now Westwood+ (`westwood`); the CUBIC default described below no longer applies.
 - Adreno GPU / KGSL: fixed post-POPP removal indexing (`num_pwrlevels - 2` and `perf_idx = 1` instead of the `0 Hz` sentinel / max turbo OPP), converted `kgsl_set_performance_mode()` idle timeout to `msecs_to_jiffies()`, and aligned speed-bin 3 frequencies in `kona-v2-gpu.dtsi` and `kona-v2-gpu-extreme.dtsi` with `gpu_opp_table_v2`.
 - Charging, display, binder and OPlus fixes: tightened bypass charging (immediate charge-pump disable, unplug reset) and >=49C/70C thermal guards across `smb5`, `bq27z561`, `pd_policy_manager`, `cp_qc30` and `policy_engine`; enabled `CONFIG_CHARGER_LN8000_MUNCH` in `munch_stock-defconfig`; fixed KCAL hue/invert/saturation/locking; separated Boeffla sysfs kobj attributes; tightened `/proc/ki_profile` and `/proc/mglru` to `0644`; rewrote `binder_alloc_clear_buf()` using `kmap_atomic`; fixed bounds, locking and fd leaks in `nandswap_core`, `oplus_nwpower`, `oplus_hans`, `oplus_stub_nodes`, `net/socket.c` and `e404_attributes`.
 - Switched build script and CI toolchain to Neutron Clang 24 (`06092026`, `LLVM=1 LLVM_IAS=1`).

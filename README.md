@@ -1,8 +1,13 @@
 [☕Buy me a coffee](https://ko-fi.com/strawing)
 # Notice / 注意
-For SukiSU users: Please use [SukiSU Manager 3.2.0](https://github.com/SukiSU-Ultra/SukiSU-Ultra/releases/tag/v3.2.0), 4.0 and above are not supported yet of the SukiSU version in this kernel.
+This kernel ships [BakaSU](https://github.com/Baka-SU/BakaSU) (KernelSU fork, UAPI v7) with multi-manager support and SuSFS v2.4.0. See [CHANGELOG.md](CHANGELOG.md) for the feature list.
 
-SukiSU用户请使用 [SukiSU 管理器 3.2.0 版本](https://github.com/SukiSU-Ultra/SukiSU-Ultra/releases/tag/v3.2.0)，4.0及以上版本不支持该内核中的SukiSU版本。
+本内核集成 [BakaSU](https://github.com/Baka-SU/BakaSU)（KernelSU 分支，UAPI v7，支持多管理器）与 SuSFS v2.4.0，功能列表见 [CHANGELOG.md](CHANGELOG.md)。
+
+For a local build, check out the `BAKASU_REV`, `NOMOUNT_REV` and `BBG_REV` commits listed in `.github/workflows/build-sm8250.yml` into `KernelSU/`, `NoMount/` and `Baseband-guard/`, then apply the patch:
+```
+git -C KernelSU apply ../.github/ci-patches/bakasu.patch
+```
 
 # About this repo
 
