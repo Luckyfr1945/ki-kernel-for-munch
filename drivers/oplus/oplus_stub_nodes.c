@@ -15,6 +15,8 @@
 #include <linux/sysctl.h>
 #include <linux/workqueue.h>
 #include <linux/mutex.h>
+#include <linux/mm.h>
+#include <linux/sizes.h>
 
 static DEFINE_MUTEX(oplus_buf_lock);
 static char ufs_read_mb[32] = "0\n";
@@ -375,7 +377,14 @@ static ssize_t devinfo_ddr_info_read(struct file *file, char __user *buf, size_t
 static const struct file_operations devinfo_ddr_info_fops = { .read = devinfo_ddr_info_read, .write = dummy_sink_write };
 
 static ssize_t devinfo_ddr_size_read(struct file *file, char __user *buf, size_t count, loff_t *ppos) {
-    return simple_read_from_buffer(buf, count, ppos, "8GB\n", 4);
+    /* totalram excludes carveouts: round up to the next even GB (6/8/12) */
+    unsigned long pages_2g = SZ_2G >> PAGE_SHIFT;
+    char str[16];
+    int len;
+
+    len = scnprintf(str, sizeof(str), "%luGB\n",
+                    DIV_ROUND_UP(totalram_pages, pages_2g) * 2);
+    return simple_read_from_buffer(buf, count, ppos, str, len);
 }
 static const struct file_operations devinfo_ddr_size_fops = { .read = devinfo_ddr_size_read, .write = dummy_sink_write };
 
