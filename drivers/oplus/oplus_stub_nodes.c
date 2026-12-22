@@ -898,37 +898,31 @@ static ssize_t charger_wattage_show(struct device *dev, struct device_attribute 
 }
 static DEVICE_ATTR_RO(charger_wattage);
 
-static ssize_t voocchg_ing_show(struct device *dev, struct device_attribute *attr, char *buf) {
-    struct power_supply *psy = power_supply_get_by_name("battery");
+static int get_psy_int(const char *name, enum power_supply_property prop) {
+    struct power_supply *psy = power_supply_get_by_name(name);
     union power_supply_propval val = { 0 };
-    int charging = 0;
+    int ret = -ENODEV;
+
     if (psy) {
-        if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_STATUS, &val)) {
-            if (val.intval == POWER_SUPPLY_STATUS_CHARGING || val.intval == POWER_SUPPLY_STATUS_FULL)
-                charging = 1;
-        }
+        ret = power_supply_get_property(psy, prop, &val);
         power_supply_put(psy);
     }
-    return scnprintf(buf, PAGE_SIZE, "%d\n", charging);
+    return ret ? ret : val.intval;
+}
+
+/* Trust the charger driver: it knows about PD, PPS and QC 3.5 adapters */
+static bool is_fast_charging(void) {
+    return get_psy_int("battery", POWER_SUPPLY_PROP_STATUS) == POWER_SUPPLY_STATUS_CHARGING &&
+           get_psy_int("usb", POWER_SUPPLY_PROP_QUICK_CHARGE_TYPE) >= QUICK_CHARGE_FAST;
+}
+
+static ssize_t voocchg_ing_show(struct device *dev, struct device_attribute *attr, char *buf) {
+    return scnprintf(buf, PAGE_SIZE, "%d\n", is_fast_charging());
 }
 static DEVICE_ATTR_RO(voocchg_ing);
 
 static ssize_t svoocchg_ing_show(struct device *dev, struct device_attribute *attr, char *buf) {
-    struct power_supply *psy = power_supply_get_by_name("battery");
-    union power_supply_propval val = { 0 };
-    int fast_charging = 0;
-    if (psy) {
-        if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_CHARGE_TYPE, &val)) {
-            if (val.intval == POWER_SUPPLY_CHARGE_TYPE_FAST)
-                fast_charging = 1;
-        }
-        if (!fast_charging && !power_supply_get_property(psy, POWER_SUPPLY_PROP_STATUS, &val)) {
-            if (val.intval == POWER_SUPPLY_STATUS_CHARGING)
-                fast_charging = 1;
-        }
-        power_supply_put(psy);
-    }
-    return scnprintf(buf, PAGE_SIZE, "%d\n", fast_charging);
+    return scnprintf(buf, PAGE_SIZE, "%d\n", is_fast_charging());
 }
 static DEVICE_ATTR_RO(svoocchg_ing);
 
