@@ -372,6 +372,11 @@ __attribute__((hot)) bool susfs_is_inode_sus_path(struct inode *inode)
 		return false;
 	}
 
+	/* An app must still reach its own files, e.g. /sdcard/Android/data/<pkg> */
+	if (uid_eq(current_uid(), inode->i_uid)) {
+		return false;
+	}
+
 	if (!inode->i_mapping) {
 		SUSFS_LOGE("inode->i_mapping is NULL\n");
 		return false;
