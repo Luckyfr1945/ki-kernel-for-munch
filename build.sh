@@ -370,6 +370,8 @@ if [ "$TARGET_OS" == "aosp" ] || [ "$TARGET_OS" == "both" ] || [ "$TARGET_OS" ==
     apply_droidspaces_config
     make $MAKE_ARGS olddefconfig
     bash scripts/check-droidspaces-config.sh out/.config
+    # KernelSU compiles against out/usr/include, so install it before the parallel make
+    make $MAKE_ARGS headers_install -j$(nproc)
     make $MAKE_ARGS KCFLAGS="-O2" -j$(nproc)
 
     if [ ! -f "out/arch/arm64/boot/Image" ]; then
@@ -462,6 +464,8 @@ if [ "$TARGET_OS" == "miui" ] || [ "$TARGET_OS" == "coloros" ] || [ "$TARGET_OS"
 
     make $MAKE_ARGS olddefconfig
     bash scripts/check-droidspaces-config.sh out/.config
+    # KernelSU compiles against out/usr/include, so install it before the parallel make
+    make $MAKE_ARGS headers_install -j$(nproc)
     make $MAKE_ARGS KCFLAGS="-O2" -j$(nproc)
 
     if [ ! -f "out/arch/arm64/boot/Image" ]; then
