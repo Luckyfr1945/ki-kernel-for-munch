@@ -518,6 +518,21 @@ rm -f "$AKHOME/dtb" "$AKHOME/dtbo.img" "$AKHOME/dtbo" 2>/dev/null;
 # Verify that target Image exists before proceeding with flash
 [ -s "$AKHOME/Image" ] || abort "  ! Kernel Image not found in $AKHOME (check kernels/ directory and zip integrity)";
 
+# Ki Project's own ColorOS port runs real enforcing, which rom_port forces off.
+# Checked here so every path above that picks rom_port is covered.
+if [ "$rom_arg" = "rom_port" ]; then
+    SLOT=$(getprop ro.boot.slot_suffix 2>/dev/null);
+    [ -z "$SLOT" ] && SLOT=$(grep -o 'androidboot\.slot_suffix=[^ ]*' /proc/cmdline 2>/dev/null | cut -d= -f2);
+    mkdir -p /k_chk 2>/dev/null;
+    [ "$BOOTMODE" = "true" ] || mount -o ro "/dev/block/mapper/system$SLOT" /k_chk 2>/dev/null || \
+        mount -o ro /dev/block/mapper/system /k_chk 2>/dev/null;
+    if grep -qs "^ro\.build\.version\.oplusrom\.display=.*By Ki Project" /my_manifest/build.prop /k_chk/my_manifest/build.prop; then
+        rom_arg="rom_oem";
+        ui_print "  -> Ki Project ROM: real enforcing (rom_oem)";
+    fi;
+    umount /k_chk 2>/dev/null; rmdir /k_chk 2>/dev/null;
+fi;
+
 # 1. Flash Kernel Image to boot partition with e404 dynamic cmdline
 ui_print "- Flashing kernel (boot)...";
 split_boot;
