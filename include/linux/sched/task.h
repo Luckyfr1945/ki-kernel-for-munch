@@ -29,6 +29,11 @@ struct kernel_clone_args {
 	pid_t *set_tid;
 	/* Number of elements in *set_tid */
 	size_t set_tid_size;
+	int cgroup;
+#ifdef CONFIG_CGROUPS
+	struct cgroup *cgrp;
+	struct css_set *cset;
+#endif
 };
 
 /*
