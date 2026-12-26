@@ -45,13 +45,6 @@ static inline void hlist_nulls_del_init_rcu(struct hlist_nulls_node *n)
 	(*((struct hlist_nulls_node __rcu __force **)&(node)->next))
 
 /**
- * hlist_nulls_pprev_rcu - returns the dereferenced pprev of @node.
- * @node: element of the list.
- */
-#define hlist_nulls_pprev_rcu(node) \
-	(*((struct hlist_nulls_node __rcu __force **)(node)->pprev))
-
-/**
  * hlist_nulls_del_rcu - deletes entry from hash list without re-initialization
  * @n: the element to delete from the hash list.
  *
@@ -100,7 +93,7 @@ static inline void hlist_nulls_add_head_rcu(struct hlist_nulls_node *n,
 {
 	struct hlist_nulls_node *first = h->first;
 
-	n->next = first;
+	WRITE_ONCE(n->next, first);
 	WRITE_ONCE(n->pprev, &h->first);
 	rcu_assign_pointer(hlist_nulls_first_rcu(h), n);
 	if (!is_a_nulls(first))
@@ -136,12 +129,19 @@ static inline void hlist_nulls_add_tail_rcu(struct hlist_nulls_node *n,
 		last = i;
 
 	if (last) {
-		n->next = last->next;
-		n->pprev = &last->next;
-		rcu_assign_pointer(hlist_next_rcu(last), n);
+		WRITE_ONCE(n->next, last->next);
+		WRITE_ONCE(n->pprev, &last->next);
+		rcu_assign_pointer(hlist_nulls_next_rcu(last), n);
 	} else {
 		hlist_nulls_add_head_rcu(n, h);
 	}
+}
+
+/* after that hlist_nulls_del will work */
+static inline void hlist_nulls_add_fake(struct hlist_nulls_node *n)
+{
+	WRITE_ONCE(n->pprev, &n->next);
+	WRITE_ONCE(n->next, (struct hlist_nulls_node *)NULLS_MARKER(NULL));
 }
 
 /**
@@ -159,6 +159,8 @@ static inline void hlist_nulls_add_tail_rcu(struct hlist_nulls_node *n,
  * list.  However, it is perfectly legal to run concurrently with the _rcu
  * list-traversal primitives, such as hlist_nulls_for_each_entry_rcu().
  */
+#define hlist_nulls_pprev_rcu(node)	(*((struct hlist_nulls_node __rcu **)((node)->pprev)))
+
 static inline void hlist_nulls_replace_rcu(struct hlist_nulls_node *old,
 					   struct hlist_nulls_node *new)
 {
@@ -205,7 +207,7 @@ static inline void hlist_nulls_replace_init_rcu(struct hlist_nulls_node *old,
  *
  * The barrier() is needed to make sure compiler doesn't cache first element [1],
  * as this loop can be restarted [2]
- * [1] Documentation/core-api/atomic_ops.rst around line 114
+ * [1] Documentation/memory-barriers.txt around line 1533
  * [2] Documentation/RCU/rculist_nulls.txt around line 146
  */
 #define hlist_nulls_for_each_entry_rcu(tpos, pos, head, member)			\

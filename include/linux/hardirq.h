@@ -12,20 +12,27 @@
 extern void synchronize_irq(unsigned int irq);
 extern bool synchronize_hardirq(unsigned int irq);
 
-#if defined(CONFIG_TINY_RCU)
+#ifdef CONFIG_NO_HZ_FULL
+void __rcu_irq_enter_check_tick(void);
+#else
+static inline void __rcu_irq_enter_check_tick(void) { }
+#endif
+
+static __always_inline void rcu_irq_enter_check_tick(void)
+{
+	if (context_tracking_is_enabled())
+		__rcu_irq_enter_check_tick();
+}
 
 static inline void rcu_nmi_enter(void)
 {
+	ct_nmi_enter();
 }
 
 static inline void rcu_nmi_exit(void)
 {
+	ct_nmi_exit();
 }
-
-#else
-extern void rcu_nmi_enter(void);
-extern void rcu_nmi_exit(void);
-#endif
 
 /*
  * It is safe to do non-atomic ops on ->hardirq_context,
