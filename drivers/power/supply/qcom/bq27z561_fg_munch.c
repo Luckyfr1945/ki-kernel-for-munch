@@ -218,6 +218,7 @@ struct bq_fg_chip {
 	int batt_dc;	/* Design Capacity */
 	int batt_volt;
 	int batt_temp;
+	bool temp_lost;
 	int batt_curr;
 	int batt_resistance;
 	int batt_cyclecnt;	/* cycle count */
@@ -1114,6 +1115,43 @@ static int last_valid_temp[FG_MAX_INDEX] = { 250, 250 };
 static unsigned long last_temp_read_jiffies[FG_MAX_INDEX];
 static int consecutive_spike_cnt[FG_MAX_INDEX];
 
+/*
+ * Battery temperature estimate (0.1 degC) from the USB connector thermistor.
+ * Reads 5 degC high when warm, and stops at 59 degC: enough for JEITA to stop
+ * charging (58 degC) without making Android shut the phone down.
+ */
+static int fg_estimate_temp(int conn_temp)
+{
+	if (conn_temp > 250)
+		conn_temp += 50;
+	return conn_temp > 590 ? 590 : conn_temp;
+}
+
+/* The gauge gave no valid temperature: use a real nearby sensor instead. */
+static int fg_fallback_temperature(struct bq_fg_chip *bq, int idx, int cached)
+{
+	union power_supply_propval pval = {0, };
+	unsigned long last = READ_ONCE(last_temp_read_jiffies[idx]);
+
+	/* Short glitch, or the battery was already hot: keep the last value. */
+	if (last && (cached >= 500 || time_before(jiffies, last + 10 * HZ)))
+		return cached;
+
+	if (!bq->usb_psy)
+		bq->usb_psy = power_supply_get_by_name("usb");
+	if (!bq->usb_psy ||
+	    power_supply_get_property(bq->usb_psy,
+				      POWER_SUPPLY_PROP_CONNECTOR_TEMP, &pval) ||
+	    /* a failed read comes back as a negative errno */
+	    pval.intval < 0 || pval.intval > 1000) {
+		bq->temp_lost = true;
+		return cached;
+	}
+
+	bq->temp_lost = false;
+	return fg_estimate_temp(pval.intval);
+}
+
 static int fg_read_temperature(struct bq_fg_chip *bq)
 {
 	int ret;
@@ -1151,10 +1189,11 @@ static int fg_read_temperature(struct bq_fg_chip *bq)
 
 	if (ret < 0 || raw_temp == 0xFFFF || raw_temp == 0x0000 ||
 	    raw_temp < 2530 || raw_temp > 3530) {
-		bq_dbg(PR_OEM, "invalid temp read (ret=%d, raw=0x%04x), fallback to last_valid=%d\n",
+		bq_dbg(PR_OEM, "invalid temp read (ret=%d, raw=0x%04x), last_valid=%d\n",
 		       ret, raw_temp, cached_temp);
-		return cached_temp;
+		return fg_fallback_temperature(bq, idx, cached_temp);
 	}
+	bq->temp_lost = false;
 
 	/* Convert 0.1K to 0.1°C (0°C = 273.15K ~ 2730 dK) */
 	cur_temp = (int)raw_temp - 2730;
@@ -1754,15 +1793,8 @@ static int fg_get_property(struct power_supply *psy, enum power_supply_property 
 		if (bq->usb_in) {
 			bq->batt_temp = fg_read_temperature(bq);
 		}
-		/*
-		 * Reject the fake 25/50 °C placeholder that
-		 * fg_read_temperature() injects on I2C failure. Do NOT
-		 * guard on batt_temp < 0 — that catches genuine sub-zero
-		 * readings (regression) and misses the fake placeholder
-		 * (never negative), which is what actually triggers a
-		 * spurious CHG_DISABLE via JEITA on a non-genuine battery.
-		 */
-		if (READ_ONCE(i2c_error_cnt[bq->fg_index]) >= 3)
+		/* Neither the gauge nor the fallback sensor gave a real value. */
+		if (bq->temp_lost)
 			return -ENODATA;
 		val->intval = bq->batt_temp;
 		break;

@@ -640,6 +640,7 @@ static const struct platform_device_id xiaomi_keyboard_driver_ids[] = {
 		.name = "xiaomi-keyboard",
 		.driver_data = 0,
 	},
+	{ }
 };
 MODULE_DEVICE_TABLE(platform, xiaomi_keyboard_driver_ids);
 

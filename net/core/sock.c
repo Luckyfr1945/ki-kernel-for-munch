@@ -1689,7 +1689,7 @@ void sk_destruct(struct sock *sk)
 	}
 
 	if (use_call_rcu)
-		call_rcu(&sk->sk_rcu, __sk_destruct);
+		call_rcu_hurry(&sk->sk_rcu, __sk_destruct);
 	else
 		__sk_destruct(&sk->sk_rcu);
 }

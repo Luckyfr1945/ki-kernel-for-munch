@@ -12,6 +12,7 @@ KERNEL_NAME="Ki-kernel"
 KERNEL_VERSION="v1.7"
 BUILD_DATETIME=$(date +'%Y%m%d_%H%M')
 GIT_HASH=$(git rev-parse --short HEAD 2>/dev/null || echo "nogit")
+git diff --quiet --ignore-submodules HEAD 2>/dev/null || GIT_HASH="${GIT_HASH}-dirty"
 
 if [ -z "$1" ]; then
     echo "=========================================================="
@@ -545,7 +546,7 @@ fi
 # DO NOT include dtbo (preserve panel/touch drivers from ROM)
 rm -f anykernel/dtbo.img anykernel/kernels/dtbo.img anykernel/kernels/*/*.img 2>/dev/null
 cp -f anykernel_template/anykernel.sh anykernel/anykernel.sh
-sed -i "s/| munch /| ${TARGET_DEVICE} /g" anykernel/anykernel.sh
+sed -i "s/| munch /| ${TARGET_DEVICE} /g; s/^KI_TARGET=.*/KI_TARGET=${TARGET_DEVICE};/" anykernel/anykernel.sh
 [ -d anykernel_template/tools ] && cp -rf anykernel_template/tools/* anykernel/tools/ 2>/dev/null || true
 
 cd anykernel

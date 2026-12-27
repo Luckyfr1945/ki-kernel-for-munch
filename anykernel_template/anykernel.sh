@@ -51,6 +51,20 @@ ui_print "  |                                         |";
 ui_print "  ===========================================";
 ui_print " ";
 
+# Refuse to flash when the ROM/recovery reports a different SM8250 device.
+# Unknown names (ported ROMs) are allowed through.
+KI_TARGET=munch;
+KI_PROPS=" $(getprop ro.product.device) $(getprop ro.build.product) $(getprop ro.product.vendor.device) $(getprop ro.product.board) ";
+case "$KI_PROPS" in
+    *" $KI_TARGET"*) ;;
+    *)
+        for d in munch alioth apollo lmi thyme umi cmi cas pipa psyche dagu elish enuma; do
+            case "$KI_PROPS" in
+                *" $d"*) abort "This zip is for $KI_TARGET, but this device is $d. Aborting...";;
+            esac;
+        done;;
+esac;
+
 has_kernel() {
     [ -f "$1/Image" ] || [ -f "$1/Image.xz" ];
 }
