@@ -668,6 +668,16 @@ QDF_STATUS lim_send_channel_switch_mgmt_frame(struct mac_context *, tSirMacAddr,
 QDF_STATUS lim_send_extended_chan_switch_action_frame(struct mac_context *mac_ctx,
 	tSirMacAddr peer, uint8_t mode, uint8_t new_op_class,
 	uint8_t new_channel, uint8_t count, struct pe_session *session_entry);
+/**
+ * lim_send_20mhz_notify_action_frame() - tell the AP we only receive 20 MHz
+ * @mac_ctx: global MAC context
+ * @session: STA session
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS lim_send_20mhz_notify_action_frame(struct mac_context *mac_ctx,
+					      struct pe_session *session);
+
 QDF_STATUS lim_p2p_oper_chan_change_confirm_action_frame(
 	struct mac_context *mac_ctx, tSirMacAddr peer,
 	struct pe_session *session_entry);
