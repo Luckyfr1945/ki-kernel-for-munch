@@ -438,7 +438,6 @@ struct mi_dimlayer_state
  * @esd_status_interval: variable to change ESD check interval in millisec
  * @panel_dead: Flag to indicate if panel has gone bad
  * @esd_status_check: Flag to indicate if ESD thread is scheduled or not
- * @bl_scale_dirty: Flag to indicate PP BL scale value(s) is changed
  * @bl_scale: BL scale value for ABA feature
  * @bl_scale_sv: BL scale value for sunlight visibility feature
  * @unset_bl_level: BL level that needs to be set later
@@ -490,7 +489,6 @@ struct sde_connector {
 	bool panel_dead;
 	bool esd_status_check;
 
-	bool bl_scale_dirty;
 	u32 bl_scale;
 	u32 bl_scale_sv;
 	u32 unset_bl_level;
