@@ -931,10 +931,10 @@ int smblib_set_fastcharge_mode(struct smb_charger *chg, bool enable)
 	}
 
 	/*if temp > 450 or temp < 100 do not set fastcharge flag*/
-	rc = power_supply_get_property(chg->bms_psy,
-				POWER_SUPPLY_PROP_TEMP, &pval);
+	rc = smblib_get_prop_from_bms(chg, POWER_SUPPLY_PROP_TEMP, &pval);
 	if (rc < 0) {
 		smblib_err(chg, "Couldn't get bms temperature:%d\n", rc);
+		enable = false;
 		/* Apply the requested mode with a neutral temperature so the
 		 * FCC and float-voltage votes below are not skipped. */
 		batt_temp = (chg->chg_warm_threshold +
@@ -1373,6 +1373,8 @@ int smblib_get_prop_from_bms(struct smb_charger *chg,
 {
 	int rc;
 	static int last_safe_batt_temp = 250;
+	static unsigned long last_safe_time;
+	static bool have_safe_temp;
 
 	if (!chg->bms_psy)
 		return -EINVAL;
@@ -1380,10 +1382,16 @@ int smblib_get_prop_from_bms(struct smb_charger *chg,
 	rc = power_supply_get_property(chg->bms_psy, psp, val);
 	if (psp == POWER_SUPPLY_PROP_TEMP) {
 		if (rc < 0 || val->intval < -200 || val->intval > 700) {
+			/* Ride out a short glitch, but never hide a real fault. */
+			if (!have_safe_temp ||
+			    time_after(jiffies, last_safe_time + 10 * HZ))
+				return rc;
 			val->intval = last_safe_batt_temp;
 			return 0;
 		}
 		last_safe_batt_temp = val->intval;
+		last_safe_time = jiffies;
+		have_safe_temp = true;
 	}
 
 	return rc;
