@@ -2620,6 +2620,16 @@ pe_roam_synch_callback(struct mac_context *mac_ctx,
 	case SIR_ROAM_SYNCH_PROPAGATION:
 		session_ptr->fw_roaming_started = false;
 		break;
+	case SIR_ROAM_SYNCH_COMPLETE:
+		/* The firmware reassociates with our full width capability, so
+		 * the AP keeps sending wide frames unless we tell it.
+		 */
+		if (session_ptr->htCapability &&
+		    session_ptr->ch_width == CH_WIDTH_20MHZ &&
+		    wlan_reg_is_5ghz_ch_freq(session_ptr->curr_op_freq))
+			lim_send_20mhz_notify_action_frame(mac_ctx,
+							   session_ptr);
+		return QDF_STATUS_SUCCESS;
 	default:
 		return status;
 	}

@@ -129,6 +129,7 @@
 
 #define NUM_OF_SOUNDING_DIMENSIONS	1 /*Nss - 1, (Nss = 2 for 2x2)*/
 /* HT Action Field Codes */
+#define SIR_MAC_HT_NOTIFY_CHANWIDTH 0
 #define SIR_MAC_SM_POWER_SAVE       1
 
 /* block acknowledgment action frame types */

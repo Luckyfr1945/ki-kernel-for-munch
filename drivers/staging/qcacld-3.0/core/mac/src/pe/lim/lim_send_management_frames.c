@@ -4194,6 +4194,45 @@ lim_send_extended_chan_switch_action_frame(struct mac_context *mac_ctx,
 	return QDF_STATUS_SUCCESS;
 } /* End lim_send_extended_chan_switch_action_frame */
 
+QDF_STATUS lim_send_20mhz_notify_action_frame(struct mac_context *mac_ctx,
+					      struct pe_session *session)
+{
+	uint16_t num_bytes = sizeof(tSirMacMgmtHdr) + SIR_MAC_VHT_OPMODE_SIZE;
+	tpSirMacMgmtHdr mac_hdr;
+	uint8_t *frame, *body;
+	void *packet;
+	QDF_STATUS status;
+
+	status = cds_packet_alloc(num_bytes, (void **)&frame, &packet);
+	if (QDF_IS_STATUS_ERROR(status))
+		return status;
+
+	qdf_mem_zero(frame, num_bytes);
+	lim_populate_mac_header(mac_ctx, frame, SIR_MAC_MGMT_FRAME,
+				SIR_MAC_MGMT_ACTION, session->bssId,
+				session->self_mac_addr);
+	mac_hdr = (tpSirMacMgmtHdr)frame;
+	sir_copy_mac_addr(mac_hdr->bssId, session->bssId);
+
+	/* The last byte holds the width, 0 is 20 MHz in both frames */
+	body = frame + sizeof(tSirMacMgmtHdr);
+	if (session->vhtCapability && session->vhtCapabilityPresentInBeacon) {
+		body[0] = ACTION_CATEGORY_VHT;
+		body[1] = SIR_MAC_VHT_OPMODE_NOTIFICATION;
+		body[2] = (session->nss - 1) << 4;
+	} else {
+		body[0] = ACTION_CATEGORY_HT;
+		body[1] = SIR_MAC_HT_NOTIFY_CHANWIDTH;
+	}
+
+	pe_info("FT: 20 MHz notify, category %u nss %u", body[0], session->nss);
+	return wma_tx_frame(mac_ctx, packet, num_bytes,
+			    TXRX_FRM_802_11_MGMT, ANI_TXDIR_TODS, 7,
+			    lim_tx_complete, frame,
+			    HAL_USE_BD_RATE2_FOR_MANAGEMENT_FRAME,
+			    session->smeSessionId, 0, RATEID_DEFAULT);
+}
+
 
 /**
  * lim_oper_chan_change_confirm_tx_complete_cnf()- Confirmation for oper_chan_change_confirm
