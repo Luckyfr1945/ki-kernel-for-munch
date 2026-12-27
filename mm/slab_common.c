@@ -1614,10 +1614,19 @@ int should_failslab(struct kmem_cache *s, gfp_t gfpflags)
 }
 ALLOW_ERROR_INJECTION(should_failslab, ERRNO);
 
+/* Offset 0 would look like a NULL callback, which call_rcu() rejects. */
+static void kvfree_rcu_offset0(struct rcu_head *head)
+{
+	kvfree(head);
+}
+
 void kvfree_call_rcu(struct rcu_head *head, void *ptr)
 {
 	if (head) {
-		call_rcu(head, (rcu_callback_t)((void *)head - ptr));
+		if ((void *)head == ptr)
+			call_rcu(head, kvfree_rcu_offset0);
+		else
+			call_rcu(head, (rcu_callback_t)((void *)head - ptr));
 		return;
 	}
 
