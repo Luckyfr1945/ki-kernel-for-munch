@@ -5140,9 +5140,9 @@ static ssize_t sysfs_disp_param_write(struct device *dev,
 	input_copy = strim(input_copy);
 
 	if (!strcmp(input_copy, "1") || !strcasecmp(input_copy, "on")) {
-		param = DISPPARAM_DIMMING | DISPPARAM_DC_ON;
+		param = DISPPARAM_DC_ON;
 	} else if (!strcmp(input_copy, "0") || !strcasecmp(input_copy, "off")) {
-		param = DISPPARAM_DIMMING_OFF | DISPPARAM_DC_OFF;
+		param = DISPPARAM_DC_OFF;
 	} else {
 		ret = kstrtouint(input_copy, 16, &param);
 		if (ret) {

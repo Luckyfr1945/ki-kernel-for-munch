@@ -774,13 +774,12 @@ static int _sde_connector_update_dirty_properties(
 	}
 
 	/*
-	 * Special handling for postproc properties and
-	 * for updating backlight if any unset backlight level is present
+	 * Only send a backlight level that is still pending. Both scales are
+	 * fixed at the maximum, and resending the current level here can
+	 * overwrite a newer one while the slider moves.
 	 */
-	if (c_conn->bl_scale_dirty || c_conn->unset_bl_level) {
+	if (c_conn->unset_bl_level)
 		_sde_connector_update_bl_scale(c_conn);
-		c_conn->bl_scale_dirty = false;
-	}
 
 	return 0;
 }
@@ -1851,12 +1850,10 @@ static int sde_connector_atomic_set_property(struct drm_connector *connector,
 	case CONNECTOR_PROP_BL_SCALE:
 		//c_conn->bl_scale = val;
 		c_conn->bl_scale = MAX_BL_SCALE_LEVEL;
-		c_conn->bl_scale_dirty = true;
 		break;
 	case CONNECTOR_PROP_SV_BL_SCALE:
 		//c_conn->bl_scale_sv = val;
 		c_conn->bl_scale_sv = MAX_SV_BL_SCALE_LEVEL;
-		c_conn->bl_scale_dirty = true;
 		break;
 	case CONNECTOR_PROP_HDR_METADATA:
 		rc = _sde_connector_set_ext_hdr_info(c_conn,
@@ -3186,7 +3183,6 @@ static int _sde_connector_install_properties(struct drm_device *dev,
 		0x0, 0, MAX_SV_BL_SCALE_LEVEL, MAX_SV_BL_SCALE_LEVEL,
 		CONNECTOR_PROP_SV_BL_SCALE);
 
-	c_conn->bl_scale_dirty = false;
 	c_conn->bl_scale = MAX_BL_SCALE_LEVEL;
 	c_conn->bl_scale_sv = MAX_SV_BL_SCALE_LEVEL;
 

@@ -63,12 +63,10 @@ static int __dsi_display_set_disp_param(struct drm_connector *connector,
 
 	atomic64_set(&g_param, param_type);
 	if (update_ea) {
-		if ((param_type & 0xF00) == DISPPARAM_DIMMING ||
-		    (param_type & 0xF0000) == DISPPARAM_DC_ON) {
+		if ((param_type & 0xF0000) == DISPPARAM_DC_ON) {
 			ea_toggle = true;
 			ea_enable = true;
-		} else if ((param_type & 0xF00) == DISPPARAM_DIMMING_OFF ||
-			   (param_type & 0xF0000) == DISPPARAM_DC_OFF) {
+		} else if ((param_type & 0xF0000) == DISPPARAM_DC_OFF) {
 			ea_toggle = true;
 			ea_enable = false;
 		}
@@ -150,8 +148,7 @@ int dsi_display_set_dimming(struct drm_connector *connector,
 		bool enable)
 {
 	return dsi_display_set_disp_param(connector,
-			enable ? (DISPPARAM_DIMMING | DISPPARAM_DC_ON)
-			       : (DISPPARAM_DIMMING_OFF | DISPPARAM_DC_OFF));
+			enable ? DISPPARAM_DC_ON : DISPPARAM_DC_OFF);
 }
 
 int dsi_display_get_disp_param(struct drm_connector *connector,
@@ -176,21 +173,18 @@ int dsi_display_get_dimming(struct drm_connector *connector,
 
 	p = atomic64_read(&g_param);
 	if (!connector || !connector->encoder || !connector->encoder->bridge) {
-		*enabled = ((p & 0xF00) == DISPPARAM_DIMMING) ||
-		           ((p & 0xF0000) == DISPPARAM_DC_ON);
+		*enabled = (p & 0xF0000) == DISPPARAM_DC_ON;
 		return 0;
 	}
 
 	c_bridge = to_dsi_bridge(connector->encoder->bridge);
 	display = c_bridge->display;
 	if (!display || !display->panel) {
-		*enabled = ((p & 0xF00) == DISPPARAM_DIMMING) ||
-		           ((p & 0xF0000) == DISPPARAM_DC_ON);
+		*enabled = (p & 0xF0000) == DISPPARAM_DC_ON;
 		return 0;
 	}
 
 	*enabled = display->panel->mi_cfg.dc_enable ||
-	           ((p & 0xF00) == DISPPARAM_DIMMING) ||
 	           ((p & 0xF0000) == DISPPARAM_DC_ON);
 	return 0;
 }

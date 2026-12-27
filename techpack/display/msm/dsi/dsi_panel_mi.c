@@ -43,9 +43,13 @@ static void panelon_dimming_enable_delayed_work(struct work_struct *work)
 				struct dsi_panel_mi_cfg, dimming_enable_delayed_work.work);
 	struct dsi_panel *dsi_panel = mi_cfg->dsi_panel;
 
-	if (dsi_panel && mi_cfg->dc_enable && !mi_cfg->hbm_enabled)
+	/* Leaving AOD turns dimming on by itself */
+	if (!dsi_panel || mi_cfg->in_aod)
+		return;
+
+	if (!mi_cfg->hbm_enabled)
 		dsi_panel_set_disp_param(dsi_panel, DISPPARAM_DIMMING);
-	else if (dsi_panel && mi_cfg->dc_enable) {
+	else {
 		DSI_INFO("hbm_enabled(%d), delay of dimming on\n", mi_cfg->hbm_enabled);
 		schedule_delayed_work(&mi_cfg->dimming_enable_delayed_work,
 			msecs_to_jiffies(mi_cfg->panel_on_dimming_delay));
@@ -3565,7 +3569,6 @@ int dsi_panel_set_disp_param(struct dsi_panel *panel, u32 param)
 		} else {
 			pr_info("skip dimming off due to hbm on\n");
 		}
-		mi_cfg->dc_enable = false;
 		break;
 	case DISPPARAM_DIMMING:
 		if (mi_cfg->dimming_state != STATE_DIM_BLOCK) {
@@ -3579,7 +3582,6 @@ int dsi_panel_set_disp_param(struct dsi_panel *panel, u32 param)
 		} else {
 			pr_info("skip dimming on due to hbm on\n");
 		}
-		mi_cfg->dc_enable = true;
 		break;
 	default:
 		break;
@@ -4011,12 +4013,13 @@ int dsi_panel_set_disp_param(struct dsi_panel *panel, u32 param)
 		mi_cfg->dc_enable = true;
 		break;
 	case DISPPARAM_DC_OFF:
+		/* last_bl_level may be raised by exposure adjustment */
 		pr_info("DC off\n");
 		rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_DC_OFF);
 		if (rc)
 			rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_DIMMINGOFF);
 		if (!rc)
-			rc = dsi_panel_update_backlight(panel, mi_cfg->last_bl_level);
+			rc = dsi_panel_update_backlight(panel, panel->bl_config.bl_level);
 		if (panel->mi_cfg.panel_id == 0x4C334100420200) {
 			mi_dsi_update_lhbm_cmd_b2reg(panel, false);
 			mi_dsi_update_nolp_b2reg(panel, false);
