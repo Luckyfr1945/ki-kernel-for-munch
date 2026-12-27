@@ -2655,7 +2655,10 @@ static void rcu_do_batch(struct rcu_data *rdp)
 		f = rhp->func;
 		debug_rcu_head_callback(rhp);
 		WRITE_ONCE(rhp->func, (rcu_callback_t)0L);
-		f(rhp);
+		if (__is_kvfree_rcu_offset((unsigned long)f))
+			kvfree((void *)rhp - (unsigned long)f);
+		else
+			f(rhp);
 
 		rcu_lock_release(&rcu_callback_map);
 
