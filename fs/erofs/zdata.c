@@ -918,8 +918,11 @@ static void z_erofs_decompress_kickoff(struct z_erofs_decompressqueue *io,
 
 	if (atomic_add_return(bios, &io->pending_bios))
 		return;
-	/* Use workqueue and sync decompression for atomic contexts only */
-	if (in_atomic() || irqs_disabled()) {
+	/*
+	 * Use workqueue and sync decompression for atomic contexts only.
+	 * Preemptible RCU readers must not sleep but don't show in in_atomic().
+	 */
+	if (in_atomic() || irqs_disabled() || rcu_preempt_depth()) {
 #ifdef CONFIG_EROFS_FS_PCPU_KTHREAD
 		struct kthread_worker *worker;
 
