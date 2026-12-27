@@ -837,7 +837,7 @@ static int netlink_release(struct socket *sock)
 	local_bh_disable();
 	sock_prot_inuse_add(sock_net(sk), &netlink_proto, -1);
 	local_bh_enable();
-	call_rcu(&nlk->rcu, deferred_put_nlk_sk);
+	call_rcu_hurry(&nlk->rcu, deferred_put_nlk_sk);
 	return 0;
 }
 
