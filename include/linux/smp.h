@@ -221,4 +221,6 @@ int smpcfd_prepare_cpu(unsigned int cpu);
 int smpcfd_dead_cpu(unsigned int cpu);
 int smpcfd_dying_cpu(unsigned int cpu);
 
+static inline bool csd_lock_is_stuck(void) { return false; }
+
 #endif /* __LINUX_SMP_H */

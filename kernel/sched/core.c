@@ -3731,6 +3731,36 @@ bool single_task_running(void)
 }
 EXPORT_SYMBOL(single_task_running);
 
+unsigned long long nr_context_switches_cpu(int cpu)
+{
+	return cpu_rq(cpu)->nr_switches;
+}
+
+int task_call_func(struct task_struct *p, task_call_f func, void *arg)
+{
+	struct rq *rq = NULL;
+	unsigned int state;
+	struct rq_flags rf;
+	int ret;
+
+	raw_spin_lock_irqsave(&p->pi_lock, rf.flags);
+	state = READ_ONCE(p->state);
+	smp_rmb();
+	if (state == TASK_RUNNING || state == TASK_WAKING || READ_ONCE(p->on_rq))
+		rq = __task_rq_lock(p, &rf);
+#ifdef CONFIG_SMP
+	else {
+		smp_rmb();
+		smp_cond_load_acquire(&p->on_cpu, !VAL);
+	}
+#endif
+	ret = func(p, arg);
+	if (rq)
+		rq_unlock(rq, &rf);
+	raw_spin_unlock_irqrestore(&p->pi_lock, rf.flags);
+	return ret;
+}
+
 unsigned long long nr_context_switches(void)
 {
 	int i;
@@ -7576,6 +7606,18 @@ void __init sched_init(void)
 }
 
 #ifdef CONFIG_DEBUG_ATOMIC_SLEEP
+void non_block_start(void)
+{
+	current->non_block_count++;
+}
+EXPORT_SYMBOL(non_block_start);
+
+void non_block_end(void)
+{
+	WARN_ON(current->non_block_count-- == 0);
+}
+EXPORT_SYMBOL(non_block_end);
+
 static inline int preempt_count_equals(int preempt_offset)
 {
 	int nested = preempt_count() + rcu_preempt_depth();

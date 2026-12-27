@@ -42,13 +42,13 @@
  * between user and kernel mode.
  */
 	.macro ct_user_exit
-#ifdef CONFIG_CONTEXT_TRACKING
+#ifdef CONFIG_CONTEXT_TRACKING_USER
 	bl	context_tracking_user_exit
 #endif
 	.endm
 
 	.macro ct_user_enter
-#ifdef CONFIG_CONTEXT_TRACKING
+#ifdef CONFIG_CONTEXT_TRACKING_USER
 	bl	context_tracking_user_enter
 #endif
 	.endm
