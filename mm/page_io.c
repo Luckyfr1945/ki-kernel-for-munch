@@ -285,6 +285,9 @@ int kcompressd(void *p)
 		.for_reclaim = 1,
 	};
 
+	/* Reclaim depends on us, so never enter it ourselves (like kswapd). */
+	current->flags |= PF_MEMALLOC;
+
 	while (!kthread_should_stop() ||
 	       !kfifo_is_empty(pgdat->kcompress_fifo[hid])) {
 		wait_event_interruptible(pgdat->kcompressd_wait[hid],
