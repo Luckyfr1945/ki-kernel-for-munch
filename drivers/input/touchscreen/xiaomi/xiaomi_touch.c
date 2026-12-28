@@ -492,6 +492,42 @@ static ssize_t resolution_factor_show(struct device *dev,
 	return snprintf(buf, PAGE_SIZE, "%d", factor);
 }
 
+/* AOSP ROMs use this node for their "increase touch responsiveness" switch */
+static ssize_t bump_sample_rate_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct xiaomi_touch_pdata *pdata = dev_get_drvdata(dev);
+
+	if (!pdata->touch_data->getModeValue)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%d\n",
+			pdata->touch_data->getModeValue(Touch_Active_MODE,
+							SET_CUR_VALUE));
+}
+
+static ssize_t bump_sample_rate_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct xiaomi_touch_pdata *pdata = dev_get_drvdata(dev);
+	bool enable;
+
+	if (kstrtobool(buf, &enable))
+		return -EINVAL;
+
+	mutex_lock(&xiaomi_touch_dev.mutex);
+	if (!pdata->touch_data->setModeValue) {
+		mutex_unlock(&xiaomi_touch_dev.mutex);
+		return -ENODEV;
+	}
+	pdata->touch_data->setModeValue(Touch_Game_Mode, enable);
+	pdata->touch_data->setModeValue(Touch_Active_MODE, enable);
+	mutex_unlock(&xiaomi_touch_dev.mutex);
+
+	return count;
+}
+
 
 #ifdef CONFIG_TOUCHSCREEN_NEW_PEN_CONNECT_STRATEGY
 int update_pen_connect_strategy_value(bool pen_active)
@@ -570,11 +606,14 @@ static DEVICE_ATTR(partial_diff_data, (S_IRUGO | S_IWUSR | S_IWGRP),
 
 static DEVICE_ATTR(resolution_factor, 0644, resolution_factor_show, NULL);
 
+static DEVICE_ATTR(bump_sample_rate, (S_IRUGO | S_IWUSR | S_IWGRP),
+		   bump_sample_rate_show, bump_sample_rate_store);
+
 static struct attribute *touch_attr_group[] = {
 	&dev_attr_palm_sensor.attr,	  &dev_attr_p_sensor.attr,
 	&dev_attr_panel_vendor.attr,	  &dev_attr_panel_color.attr,
 	&dev_attr_panel_display.attr,	  &dev_attr_touch_vendor.attr,
-	&dev_attr_log_debug.attr,
+	&dev_attr_log_debug.attr,	  &dev_attr_bump_sample_rate.attr,
 #if XIAOMI_ROI
 	&dev_attr_partial_diff_data.attr,
 #endif
