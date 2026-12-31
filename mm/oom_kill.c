@@ -44,6 +44,8 @@
 #include <linux/memory_hotplug.h>
 #include <linux/show_mem_notifier.h>
 #include <linux/psi.h>
+#include <linux/pid.h>
+#include <linux/syscalls.h>
 
 #include <asm/tlb.h>
 #include "internal.h"
@@ -1416,4 +1418,65 @@ void check_panic_on_foreground_kill(struct task_struct *p)
 		show_mem_call_notifiers();
 		panic("Attempt to kill foreground task: %s", p->comm);
 	}
+}
+
+SYSCALL_DEFINE2(process_mrelease, int, pidfd, unsigned int, flags)
+{
+#ifdef CONFIG_MMU
+	struct mm_struct *mm = NULL;
+	struct task_struct *task, *p;
+	struct pid *pid;
+	long ret = 0;
+
+	if (flags)
+		return -EINVAL;
+
+	pid = pidfd_get_pid(pidfd);
+	if (IS_ERR(pid))
+		return PTR_ERR(pid);
+
+	task = get_pid_task(pid, PIDTYPE_TGID);
+	put_pid(pid);
+	if (!task)
+		return -ESRCH;
+
+	/*
+	 * Make sure to choose a thread which still has a reference to mm
+	 * during the group exit
+	 */
+	p = find_lock_task_mm(task);
+	if (!p) {
+		ret = -ESRCH;
+		goto put_task;
+	}
+
+	if (task_will_free_mem(p)) {
+		/* Keeps exit_mmap() away while the memory is reaped */
+		mm = p->mm;
+		mmget(mm);
+	} else if (!test_bit(MMF_OOM_SKIP, &p->mm->flags)) {
+		/* Error only if the work has not been done already */
+		ret = -EINVAL;
+	}
+	task_unlock(p);
+
+	if (!mm)
+		goto put_task;
+
+	if (down_read_killable(&mm->mmap_sem)) {
+		ret = -EINTR;
+		goto put_mm;
+	}
+	if (!__oom_reap_task_mm(mm))
+		ret = -EAGAIN;
+	up_read(&mm->mmap_sem);
+
+put_mm:
+	mmput(mm);
+put_task:
+	put_task_struct(task);
+	return ret;
+#else
+	return -ENOSYS;
+#endif /* CONFIG_MMU */
 }
