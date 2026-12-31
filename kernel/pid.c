@@ -505,6 +505,28 @@ struct pid *find_ge_pid(int nr, struct pid_namespace *ns)
 }
 
 /**
+ * pidfd_get_pid() - Get the struct pid a pidfd refers to
+ *
+ * @fd: the pidfd
+ *
+ * Return: the pid with a reference held, or an ERR_PTR.
+ */
+struct pid *pidfd_get_pid(unsigned int fd)
+{
+	struct pid *pid = ERR_PTR(-EBADF);
+	struct fd f = fdget(fd);
+
+	if (!f.file)
+		return pid;
+
+	if (f.file->f_op == &pidfd_fops)
+		pid = get_pid(f.file->private_data);
+
+	fdput(f);
+	return pid;
+}
+
+/**
  * pidfd_create() - Create a new pid file descriptor.
  *
  * @pid:  struct pid that the pidfd will reference
